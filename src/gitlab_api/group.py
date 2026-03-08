@@ -15,7 +15,7 @@ class Group:
         if not group:
             try:
                 gl_group = Client.connection.groups.get(group_id_or_path)
-                group = Group(gl_group, Group._GL)
+                group = Group(gl_group)
                 Group._CACHE[group.full_path] = group
             except gitlab_lib.exceptions.GitlabGetError as ex:
                 raise GroupNotFoundError(str(ex))

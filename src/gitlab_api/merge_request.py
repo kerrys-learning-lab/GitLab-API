@@ -144,7 +144,7 @@ class MergeRequest(Base):
     @property
     def merged_at(self) -> datetime.datetime:
         if not self._merged_at and self.gl_data.merged_at:
-            self._updated_at = self._extract_date(self.gl_data.merged_at)
+            self._merged_at = self._extract_date(self.gl_data.merged_at)
         return self._merged_at
 
     @property
@@ -155,7 +155,7 @@ class MergeRequest(Base):
 
     @property
     def duration_since_last_activity(self) -> datetime.timedelta:
-        return datetime.now(datetime.timezone.utc) - self.updated_at
+        return datetime.datetime.now(datetime.timezone.utc) - self.updated_at
 
     @property
     def pipeline_status(self) -> str:
@@ -171,7 +171,8 @@ class MergeRequest(Base):
     @property
     def discussions(self) -> list[Discussion]:
         if self._discussions is None:
-            d_data = self.gl_data.discussions.search(get_all=True)
+            self._discussions = []
+            d_data = self.gl_data.discussions.list(get_all=True)
             d_data = d_data if d_data else []
             for d in d_data:
                 d = Discussion(d, self)

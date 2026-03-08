@@ -46,13 +46,13 @@ class Note(Base):
     @property
     def created_at(self) -> datetime.datetime:
         if not self._created_at:
-            self._created_at = self._extract_date(self.gl_issue.created_at)
+            self._created_at = self._extract_date(self.gl_data.created_at)
         return self._created_at
 
     @property
     def updated_at(self) -> datetime.datetime:
         if not self._updated_at:
-            self._updated_at = self._extract_date(self.gl_issue.updated_at)
+            self._updated_at = self._extract_date(self.gl_data.updated_at)
         return self._updated_at
 
     @property

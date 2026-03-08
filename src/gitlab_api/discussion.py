@@ -9,7 +9,7 @@ class Discussion:
 
     @property
     def is_individual_note(self) -> bool:
-        return self.gl_discussion.attributes('individual_note', True)
+        return self.gl_discussion.attributes.get('individual_note', True)
 
     @property
     def notes(self) -> list[Note]:
