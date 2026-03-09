@@ -1,93 +1,128 @@
 # GitLab API
 
+## Design
+
+### Domain Objects and Child Objects
+
+#### Domain Objects
+
+- Group
+- Project
+- User
+- Issue
+- MergeRequest (MR)
+- Pipeline
+
+#### Child Objects
+
+- Discussion
+- Note
+
+### Design Decisions
+
+### All GitLab Domain Objects Have Classes
+
+Each domain object (Group, Project, Issue, etc) have a corresponding class
+used to interact with the underlying object from the raw `gitlab` module.
+
+### Use Python Generators for Searches
+
+Searches of the GitLab API may take an arbitrarily long amount of time.  In
+order to support feedback to the caller, it is better to use Python generator
+semantics (which support yielding intermediate results) instead of returning
+the entire search results only after the entire operation completes.
+
+### All Domain Objects Support Dump and Write
+
+Each domain object can write itself to a file (including `stdout`, `stderr`).
+Supported formats are `json` and `yaml`.
+
+- Operations which involve dumping a single object are generally dumped to
+  `stderr` (which can be redirected by the caller).
+- Operations which involve dumping multiple objects generally create a file
+  per object in a directory specified by the caller.
+
+### All Domain- and Child- Objects Use Typed Returns
+
+Each attribute and method of Domain- and Child- Objects use Python type hinted
+returns to provide an informative API to the user.
+
+###  Domain- and Child- Object Attributes
+
+1.  Where possible, values from the underlying library are converted
+    to the appropriate Python type or the equivalent Domain- or Child- Object:
+
+    | GitLab Type       | Coerced Return Type   |
+    | ---               | ---                   |
+    | Date/time string  | `datetime.datetime`   |
+    | Duration string   | `datetime.timedelta`  |
+    | Note              | `gitlab_api.Note`     |
+    | User              | `gitlab_api.User`     |
+    | etc               | etc                   |
+
+2.  All Domain- and Child- Object attributes are declared.
+
+    In order to have a complete and well-documented interface, all public
+    attributes and methods are declared.  A fallback call using `__getattr__`
+    exists, but produces a warning.
+
+3.  Naming Conventions:
+
+    - `search*` methods returns (possibly empty) lists of Domain- or Child-
+      Objects
+    - `get*` methods return singular objects, or raise if the requested
+      object is not found
+
+4. Attribute Name Suffixes
+
+Attribute names may be suffixed to apply certain transformations to the
+original value:
+
+    | Suffix  | Data transformation       |
+    | ---     | ---                       |
+    | `_md`   | `rich.markdown.Markdown`  |
 
 
-## Getting started
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+### Domain- and Child- Objects are Cached
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+When Domain- and Child- Objects are retrieved from the remote API, they are
+cached.  The cache location depends on the `owner` of the object.
 
-## Add your files
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+| GitLab API Type   | Cache Owner | Cache Type    |
+| ---               | ---         | ---           |
+| Group             | `Group`     | static/global |
+| Project           | `Project`   | static/global |
+| Issue             | `Project`   | instance      |
+| MergeRequest      | `Project`   | instance      |
 
-```
-cd existing_repo
-git remote add origin https://gitlab.westsidestreet.net/kerrys-learning-lab/devsecops/gitlab-api.git
-git branch -M main
-git push -uf origin main
-```
 
-## Integrate with your tools
+### Errors are Propagated
 
-* [Set up project integrations](https://gitlab.westsidestreet.net/kerrys-learning-lab/devsecops/gitlab-api/-/settings/integrations)
+Explicit errors are propagated via exceptions.
 
-## Collaborate with your team
+For example, if a user attempts to retrieve an item by ID/IID, it is assumed
+to be an error if the item does not exist.  Therefore, an exception is
+raised.  (this is different from a `search`, where a list of zero results is an
+expected condition).
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+### CLI Decisions
 
-## Test and Deploy
+#### Required Parameters Use Positional Arguments
 
-Use the built-in continuous integration in GitLab.
+When a CLI command requires an input, the nominal approach is to use required
+positional arguments (`@click.argument(<name>, required=True)`) vice an
+option (`@click.option(--<switch>, required=True)`).
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+#### CLI is the First User of the Library
 
-***
+The `gitlab_api.cli` sub-module acts as the first user for the `gitlab_api`
+module.  I.e., it is not only functional, it also "dogfood's" the public API
+of the `gitlab_api` module.
 
-# Editing this README
+#### Rich Tables
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+The CLI uses Rich Tables (Python module `rich.table`) to produce lists of
+objects to `stderr` (vice manually creating and formatting tables using string
+operations)
