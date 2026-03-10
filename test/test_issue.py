@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch, PropertyMock
 from gitlab_api.issue import Issue
 from gitlab_api.note import Note
 from gitlab_api.user import User
-from tests.conftest import make_gl_issue, make_gl_user, make_gl_project, make_gl_note
+from test.conftest import make_gl_issue, make_gl_user, make_gl_project, make_gl_note
 
 
 @pytest.fixture

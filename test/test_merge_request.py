@@ -5,7 +5,7 @@ from gitlab_api.merge_request import MergeRequest, MR
 from gitlab_api.discussion import Discussion
 from gitlab_api.note import Note
 from gitlab_api.user import User
-from tests.conftest import make_gl_mr, make_gl_user, make_gl_project, make_gl_note
+from test.conftest import make_gl_mr, make_gl_user, make_gl_project, make_gl_note
 
 
 @pytest.fixture

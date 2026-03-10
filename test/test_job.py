@@ -2,7 +2,7 @@ import datetime
 import pytest
 from unittest.mock import MagicMock
 from gitlab_api.job import Job
-from tests.conftest import make_gl_job
+from test.conftest import make_gl_job
 
 
 class TestJob:

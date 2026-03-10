@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import MagicMock, patch, PropertyMock
 from gitlab_api.user import User
 from gitlab_api.exceptions import UserNotFoundError
-from tests.conftest import make_gl_user
+from test.conftest import make_gl_user
 
 
 class TestUser:
