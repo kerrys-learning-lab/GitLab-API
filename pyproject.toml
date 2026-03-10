@@ -19,7 +19,31 @@ gl = "gitlab_api.cli.main:main"
 [dependency-groups]
 dev = [
     "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
 ]
 [build-system]
 requires = ["uv_build>=0.10.8,<0.11.0"]
 build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+console_output_style    = "progress"
+pythonpath              = "src"
+testpaths               = "test"
+log_file                = "./.build/test-results/pytest.log"
+log_file_level          = "DEBUG"
+log_file_format         = "%(asctime)s - %(levelname)-6s - %(name)20s - %(message)s"
+log_file_date_format    = "%Y-%m-%d %H:%M:%S"
+junit_family            = "xunit2"
+junit_suite_name        = "GitLab API"
+junit_logging           = "all"
+junit_log_passing_tests = true
+
+addopts = [
+    "--capture=no",
+    "--no-header",
+    '--junitxml=./.build/test-results/unit-tests.xml',
+    '--cov=gitlab_api',
+    '--cov-report=xml:./.build/test-results/coverage.xml',
+    '--cov-report=term',
+]
+filterwarnings = ["ignore::DeprecationWarning"]

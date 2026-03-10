@@ -9,7 +9,7 @@ from gitlab_api.exceptions import (
     IssueNotFoundError,
     MergeRequestNotFoundError,
 )
-from tests.conftest import make_gl_project, make_gl_issue, make_gl_mr, make_gl_user
+from test.conftest import make_gl_project, make_gl_issue, make_gl_mr, make_gl_user
 import gitlab.exceptions
 
 
@@ -160,7 +160,7 @@ class TestProject:
         assert results[0].value.iid == 10
 
     def test_search_pipelines(self, mock_client, mock_user):
-        from tests.conftest import make_gl_pipeline
+        from test.conftest import make_gl_pipeline
         gl_proj = make_gl_project()
         mock_client.projects.get.return_value = gl_proj
         project = Project.get('group/test-project')

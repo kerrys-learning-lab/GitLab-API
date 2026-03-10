@@ -3,7 +3,7 @@ import pytest
 from unittest.mock import MagicMock, patch, PropertyMock
 from gitlab_api.pipeline import Pipeline
 from gitlab_api.utils import SortOrder
-from tests.conftest import make_gl_pipeline, make_gl_user, make_gl_project, make_gl_job
+from test.conftest import make_gl_pipeline, make_gl_user, make_gl_project, make_gl_job
 
 
 @pytest.fixture

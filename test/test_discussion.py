@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import MagicMock, patch, PropertyMock
 from gitlab_api.discussion import Discussion
 from gitlab_api.note import Note
-from tests.conftest import make_gl_user
+from test.conftest import make_gl_user
 
 
 @pytest.fixture

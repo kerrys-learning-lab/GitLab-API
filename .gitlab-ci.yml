@@ -3,3 +3,5 @@ include:
     ref: $GITLABCI_DEFAULT_PIPELINE_REF
     file:
       - workflows/python-package.workflow.yaml
+    inputs:
+      UNITTESTS: true
