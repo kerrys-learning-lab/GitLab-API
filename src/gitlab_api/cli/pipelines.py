@@ -1,3 +1,4 @@
+import copy
 import pathlib
 import sys
 
@@ -15,6 +16,9 @@ def pipelines():
 
 
 @pipelines.command("ls")
+@click.option(
+    "--project", default=None, help="Project ID or path (e.g. group/project). Omit for cross-project listing."
+)
 @click.option("--ref", default=None, help="Filter by branch or tag name.")
 @click.option(
     "--status",
@@ -42,40 +46,46 @@ def pipelines():
     multiple=True,
     help="Exclude pipelines from this project (repeatable). Supports suffix matching.",
 )
-@click.argument("project")
 def pipelines_ls(project, ref, status, limit, format, output_dir, columns, exclude_projects):
-    """List recent pipelines for a project."""
-    proj = glapi.Project.get(project)
+    """List recent pipelines for a project, or globally if --project is omitted."""
+    global_query = project is None
 
-    pipelines = rich_generator_progress(
-        "Retrieving pipeliines", proj.search_pipelines, per_page=limit, ref=ref, status=status, get_all=False
-    )
+    if global_query:
+        func = glapi.Pipeline.search
+        pipeline_list = rich_generator_progress(
+            "Retrieving pipelines", func, per_page=limit, ref=ref, status=status, get_all=False
+        )
+    else:
+        proj = glapi.Project.get(project)
+        pipeline_list = rich_generator_progress(
+            "Retrieving pipelines", proj.search_pipelines, per_page=limit, ref=ref, status=status, get_all=False
+        )
 
-    pipelines = filter_by_exclude_project(pipelines, exclude_projects)
+    pipeline_list = filter_by_exclude_project(pipeline_list, exclude_projects)
 
-    if not pipelines:
+    if not pipeline_list:
         click.echo("No pipelines found.")
         return
 
     if format and output_dir is not None:
-        [pipeline.write(output_dir, glapi.OutputFormat(format)) for pipeline in pipelines]
-        click.echo(f"Wrote {len(pipelines)} Pipelines to {output_dir}", err=True)
+        [pipeline.write(output_dir, glapi.OutputFormat(format)) for pipeline in pipeline_list]
+        click.echo(f"Wrote {len(pipeline_list)} Pipelines to {output_dir}", err=True)
         return
     elif format:
-        dump_to_stdout(pipelines, glapi.OutputFormat(format))
+        dump_to_stdout(pipeline_list, glapi.OutputFormat(format))
         return
 
     if columns:
         table_columns = parse_columns(columns, glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
     else:
-        table_columns = glapi.Pipeline.DEFAULT_TABLE_COLUMNS
+        table_columns = copy.deepcopy(glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
+        if not global_query:
+            # Remove Project column for single-project queries if present
+            if "Project" in table_columns:
+                table_columns.remove("Project")
 
-    if columns:
-        table_columns = parse_columns(columns, glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
-    else:
-        table_columns = glapi.Pipeline.DEFAULT_TABLE_COLUMNS
-
-    glapi.Pipeline.print_table(f"Pipelines for Project '{proj.name}'", table_columns, pipelines)
+    title = "GitLab Pipelines" if global_query else f"Pipelines for Project '{proj.name}'"
+    glapi.Pipeline.print_table(title, table_columns, pipeline_list)
 
 
 @pipelines.command("get")

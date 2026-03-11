@@ -119,6 +119,54 @@ class TestCreateSearchFilter:
         assert result["status"] == "success"
 
 
+class TestSearch:
+    def test_search_aggregates_across_projects(self, mock_client):
+        from gitlab_api.utils import ProgressUpdate
+
+        # Set up two projects
+        gl_proj1 = make_gl_project(id=1, path_with_namespace="group/proj1")
+        gl_proj2 = make_gl_project(id=2, path_with_namespace="group/proj2")
+        mock_client.projects.list.return_value = [gl_proj1, gl_proj2]
+        mock_client.projects.get.side_effect = lambda pid: {1: gl_proj1, 2: gl_proj2}[pid]
+
+        # Each project returns one pipeline
+        gl_p1 = make_gl_pipeline(id=10, iid=1)
+        gl_p2 = make_gl_pipeline(id=20, iid=2)
+        gl_proj1.pipelines.list.return_value = [gl_p1]
+        gl_proj1.pipelines.get.return_value = gl_p1
+        gl_proj2.pipelines.list.return_value = [gl_p2]
+        gl_proj2.pipelines.get.return_value = gl_p2
+
+        gl_user = make_gl_user(username="testuser")
+        mock_client.users.list.return_value = [gl_user]
+
+        results = list(Pipeline.search())
+        assert len(results) == 2
+        assert all(isinstance(r, ProgressUpdate) for r in results)
+        pipeline_ids = {r.value.id for r in results}
+        assert pipeline_ids == {10, 20}
+
+    def test_search_skips_failing_projects(self, mock_client):
+
+        # One good project, one that raises on pipeline search
+        gl_proj1 = make_gl_project(id=1, path_with_namespace="group/proj1")
+        gl_proj2 = make_gl_project(id=2, path_with_namespace="group/proj2")
+        mock_client.projects.list.return_value = [gl_proj1, gl_proj2]
+        mock_client.projects.get.side_effect = lambda pid: {1: gl_proj1, 2: gl_proj2}[pid]
+
+        gl_p1 = make_gl_pipeline(id=10, iid=1)
+        gl_proj1.pipelines.list.return_value = [gl_p1]
+        gl_proj1.pipelines.get.return_value = gl_p1
+        gl_proj2.pipelines.list.side_effect = Exception("API error")
+
+        gl_user = make_gl_user(username="testuser")
+        mock_client.users.list.return_value = [gl_user]
+
+        results = list(Pipeline.search())
+        assert len(results) == 1
+        assert results[0].value.id == 10
+
+
 class TestDeduplicate:
     def test_keeps_newest(self, project):
         gl_p1 = make_gl_pipeline(id=1, iid=1, ref="main", source="push")

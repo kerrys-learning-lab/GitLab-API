@@ -1,10 +1,14 @@
 import copy
 import datetime
+import logging
+import typing
 
 from .base import *
 from .job import *
 from .user import *
 from .utils import *
+
+LOGGER = logging.getLogger("gitlab-api")
 
 
 class Pipeline(Base):
@@ -49,6 +53,27 @@ class Pipeline(Base):
 
         def __str__(self) -> str:
             return self.value
+
+    @staticmethod
+    def search(**filter) -> typing.Generator[ProgressUpdate["Pipeline"], None, None]:
+        """Search pipelines across all accessible projects."""
+        import gitlab_api.project as proj_module
+
+        # Collect all projects first
+        projects = list(proj_module.Project.search())
+
+        LOGGER.debug(f"Found {len(projects)} projects. Searching pipelines...")
+
+        count = 0
+        for proj_update in projects:
+            project = proj_update.value
+            try:
+                criteria = Pipeline.create_search_filter(**filter)
+                for pipeline_update in project.search_pipelines(**criteria):
+                    count += 1
+                    yield ProgressUpdate(pipeline_update.value, count, count)
+            except Exception:
+                pass
 
     def __init__(self, gl_data, project):
         import gitlab_api as glapi
