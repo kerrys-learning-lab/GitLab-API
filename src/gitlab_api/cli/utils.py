@@ -1,7 +1,12 @@
+import json
+import sys
+import yaml
+
 import click
 import rich.progress
 
 from gitlab_api.base import Base
+from gitlab_api.utils import OutputFormat
 
 
 def parse_columns(columns_str: str, valid_columns: list[str]) -> list[str]:
@@ -37,6 +42,15 @@ def parse_columns(columns_str: str, valid_columns: list[str]) -> list[str]:
         )
 
     return result
+
+
+def dump_to_stdout(items, format: OutputFormat):
+    """Serialize a list of model objects to stdout as JSON array or YAML list."""
+    dicts = [item.asdict() for item in items]
+    if format == OutputFormat.JSON:
+        print(json.dumps(dicts, indent=2))
+    else:
+        yaml.dump(dicts, sys.stdout, default_flow_style=False, sort_keys=False)
 
 
 def rich_generator_progress(task_title: str, func, *args, **kwargs):

@@ -44,7 +44,7 @@ def mrs():
 @click.option("--assignee", "assignee_username", default=None, help="Filter by assignee username.")
 @click.option("--limit", default=50, show_default=True, help="Maximum number of MRs to return.")
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
-@click.option("--output-dir", type=pathlib.Path, default=".")
+@click.option("--output-dir", type=pathlib.Path, default=None, help="Directory for file output. Required with --format to write files; omit to print to stdout.")
 @click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. iid,title,state).")
 @click.argument("project", default=None)
 def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns):
@@ -74,9 +74,11 @@ def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns
     if not merge_requests:
         state_label = "open" if state == "opened" else state
         click.echo(f"No {state_label} merge requests found.")
-    elif format:
+    elif format and output_dir is not None:
         [mr.write(output_dir, glapi.OutputFormat(format)) for mr in merge_requests]
         click.echo(f'Wrote {len(merge_requests)} Merge Requests to {output_dir}', err=True)
+    elif format:
+        dump_to_stdout(merge_requests, glapi.OutputFormat(format))
     else:
         if columns:
             table_columns = parse_columns(columns, glapi.MergeRequest.DEFAULT_TABLE_COLUMNS)

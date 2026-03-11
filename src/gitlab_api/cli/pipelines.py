@@ -16,7 +16,7 @@ def pipelines():
 @click.option("--status", default=None, type=click.Choice(m.value for m in glapi.Pipeline.Status), help="Filter by pipeline status.")
 @click.option("--limit", default=20, show_default=True, help="Maximum number of pipelines to return.")
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
-@click.option("--output-dir", type=pathlib.Path, default=".")
+@click.option("--output-dir", type=pathlib.Path, default=None, help="Directory for file output. Required with --format to write files; omit to print to stdout.")
 @click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. id,status,ref).")
 @click.argument("project")
 def pipelines_ls(project, ref, status, limit, format, output_dir, columns):
@@ -35,10 +35,18 @@ def pipelines_ls(project, ref, status, limit, format, output_dir, columns):
         click.echo("No pipelines found.")
         return
 
-    if format:
+    if format and output_dir is not None:
         [pipeline.write(output_dir, glapi.OutputFormat(format)) for pipeline in pipelines]
         click.echo(f'Wrote {len(pipelines)} Pipelines to {output_dir}', err=True)
         return
+    elif format:
+        dump_to_stdout(pipelines, glapi.OutputFormat(format))
+        return
+
+    if columns:
+        table_columns = parse_columns(columns, glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
+    else:
+        table_columns = glapi.Pipeline.DEFAULT_TABLE_COLUMNS
 
     if columns:
         table_columns = parse_columns(columns, glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
