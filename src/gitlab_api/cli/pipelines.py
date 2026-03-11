@@ -18,8 +18,9 @@ def pipelines():
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
 @click.option("--output-dir", type=pathlib.Path, default=None, help="Directory for file output. Required with --format to write files; omit to print to stdout.")
 @click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. id,status,ref).")
+@click.option("--exclude-project", "exclude_projects", multiple=True, help="Exclude pipelines from this project (repeatable). Supports suffix matching.")
 @click.argument("project")
-def pipelines_ls(project, ref, status, limit, format, output_dir, columns):
+def pipelines_ls(project, ref, status, limit, format, output_dir, columns, exclude_projects):
     """List recent pipelines for a project."""
     proj = glapi.Project.get(project)
 
@@ -30,6 +31,8 @@ def pipelines_ls(project, ref, status, limit, format, output_dir, columns):
                                         ref=ref,
                                         status=status,
                                         get_all=False)
+
+    pipelines = filter_by_exclude_project(pipelines, exclude_projects)
 
     if not pipelines:
         click.echo("No pipelines found.")
