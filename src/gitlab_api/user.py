@@ -1,27 +1,29 @@
 import datetime
-import gitlab
 import logging
 import typing
+
+import gitlab
+
 from .base import *
 from .client import *
 from .exceptions import *
 from .utils import *
 
-LOGGER = logging.getLogger('gitlab-api')
+LOGGER = logging.getLogger("gitlab-api")
+
 
 class User(Base):
-
-    _CACHE: dict[str, 'User'] = {}
+    _CACHE: dict[str, "User"] = {}
 
     DEFAULT_TABLE_COLUMNS = [
-        'ID',
-        'Name',
-        'Username',
-        'Email',
+        "ID",
+        "Name",
+        "Username",
+        "Email",
     ]
 
     @staticmethod
-    def search(**kwargs) -> typing.Generator[ProgressUpdate['User'], None, None]:
+    def search(**kwargs) -> typing.Generator[ProgressUpdate["User"], None, None]:
         search_results = Client.connection.users.list(get_all=True, **kwargs)
         LOGGER.debug(f"Found {len(search_results)} users. Fetching...")
 
@@ -29,13 +31,12 @@ class User(Base):
             user = User.get(user_gl_data.id)
             yield ProgressUpdate(user, i, len(search_results))
 
-
     @staticmethod
-    def get(user_id_or_name: int|str) -> 'User':
+    def get(user_id_or_name: int | str) -> "User":
         user = User._get_cached_user(user_id_or_name)
         if not user:
             try:
-                LOGGER.debug(f'Retrieving user: {user_id_or_name}')
+                LOGGER.debug(f"Retrieving user: {user_id_or_name}")
                 if isinstance(user_id_or_name, str):
                     gl_datas = Client.connection.users.list(username=user_id_or_name)
                     if len(gl_datas) < 1:
@@ -47,7 +48,7 @@ class User(Base):
                 user = User(gl_data)
 
                 User._CACHE[user.username] = user
-                LOGGER.debug(f'Retrieved user: {user.username} [{user.id}]')
+                LOGGER.debug(f"Retrieved user: {user.username} [{user.id}]")
             except gitlab.exceptions.GitlabGetError as ex:
                 raise UserNotFoundError(str(ex))
 
@@ -64,7 +65,7 @@ class User(Base):
 
     @property
     def username(self) -> str:
-        return '<place-holder>' if 'placeholder' in self.gl_data.username else self.gl_data.username
+        return "<place-holder>" if "placeholder" in self.gl_data.username else self.gl_data.username
 
     @property
     def name(self) -> str:
@@ -100,14 +101,14 @@ class User(Base):
         return self._last_signin
 
     def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f'{self.username}.{format.value}'
+        output_path = root / f"{self.username}.{format.value}"
         return self._write(output_path, format)
 
     def __str__(self) -> str:
         return self.username
 
     @staticmethod
-    def _get_cached_user(user_id_or_name: int|str) -> 'User':
+    def _get_cached_user(user_id_or_name: int | str) -> "User":
         if isinstance(user_id_or_name, str):
             return User._CACHE.get(user_id_or_name)
 

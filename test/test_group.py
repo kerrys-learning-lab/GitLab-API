@@ -1,13 +1,15 @@
-import pytest
-from unittest.mock import MagicMock, patch, PropertyMock
-from gitlab_api.group import Group
-from gitlab_api.exceptions import GroupNotFoundError
+from unittest.mock import MagicMock, PropertyMock, patch
+
 import gitlab as gitlab_lib
+import pytest
+
+from gitlab_api.exceptions import GroupNotFoundError
+from gitlab_api.group import Group
 
 
 @pytest.fixture
 def mock_client():
-    with patch('gitlab_api.client._Client.connection', new_callable=PropertyMock) as mock_conn:
+    with patch("gitlab_api.client._Client.connection", new_callable=PropertyMock) as mock_conn:
         gl = MagicMock()
         mock_conn.return_value = gl
         yield gl
@@ -20,6 +22,7 @@ class FakeGlGroup:
     via __getattr__.  We simulate this by storing kwargs as instance attrs
     and having __getattr__ look them up (called explicitly by Group.__getattr__).
     """
+
     def __init__(self, **kwargs):
         self._data = dict(kwargs)
         for k, v in kwargs.items():
@@ -34,31 +37,31 @@ class FakeGlGroup:
 
 class TestGroup:
     def test_get_by_path(self, mock_client):
-        gl_group = FakeGlGroup(full_path='kerrys-learning-lab', id=10)
+        gl_group = FakeGlGroup(full_path="kerrys-learning-lab", id=10)
         mock_client.groups.get.return_value = gl_group
-        group = Group.get('kerrys-learning-lab')
+        group = Group.get("kerrys-learning-lab")
         assert group is not None
 
     def test_caching(self, mock_client):
-        gl_group = FakeGlGroup(full_path='kerrys-learning-lab', id=10)
+        gl_group = FakeGlGroup(full_path="kerrys-learning-lab", id=10)
         mock_client.groups.get.return_value = gl_group
-        g1 = Group.get('kerrys-learning-lab')
-        g2 = Group.get('kerrys-learning-lab')
+        g1 = Group.get("kerrys-learning-lab")
+        g2 = Group.get("kerrys-learning-lab")
         assert g1 is g2
         mock_client.groups.get.assert_called_once()
 
     def test_not_found_raises(self, mock_client):
-        mock_client.groups.get.side_effect = gitlab_lib.exceptions.GitlabGetError('not found')
+        mock_client.groups.get.side_effect = gitlab_lib.exceptions.GitlabGetError("not found")
         with pytest.raises(GroupNotFoundError):
-            Group.get('nonexistent')
+            Group.get("nonexistent")
 
     def test_getattr_delegation(self, mock_client):
-        gl_group = FakeGlGroup(full_path='kerrys-learning-lab', id=10, some_attr='test_value')
+        gl_group = FakeGlGroup(full_path="kerrys-learning-lab", id=10, some_attr="test_value")
         mock_client.groups.get.return_value = gl_group
-        group = Group.get('kerrys-learning-lab')
+        group = Group.get("kerrys-learning-lab")
         # Group.__getattr__ delegates to gl_group.__getattr__
         # Since some_attr is set on the object, it should be accessible
-        assert group.some_attr == 'test_value'
+        assert group.some_attr == "test_value"
 
     def test_constructor_single_arg(self):
         """Verify bug fix: Group.__init__ takes only gl_group, not two args."""

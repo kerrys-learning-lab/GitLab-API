@@ -1,9 +1,12 @@
-import json
-import sys
-import click
-import gitlab_api as glapi
 import pathlib
+import sys
+
+import click
+
+import gitlab_api as glapi
+
 from .utils import *
+
 
 @click.group()
 def projects():
@@ -13,28 +16,29 @@ def projects():
 
 @projects.command("ls")
 @click.option("--search", default=None, help="Filter projects by name.")
-@click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
+@click.option(
+    "--format",
+    "format",
+    type=click.Choice(m.value for m in glapi.OutputFormat),
+    help="Output formatted to the given directory, one file for each Issue.",
+)
 @click.option("--archived", "archived", is_flag=True, help="Search/list archived projects.")
 @click.option("--output-dir", type=pathlib.Path, default=".")
 def projects_ls(search, format, archived, output_dir):
     """List accessible GitLab projects."""
-    kwargs = {"membership": True, "order_by": "name", "sort": "asc", 'archived': archived}
+    kwargs = {"membership": True, "order_by": "name", "sort": "asc", "archived": archived}
     if search:
         kwargs["search"] = search
 
-    projects = rich_generator_progress('Retrieving projects',
-                                       glapi.Project.search,
-                                       **kwargs)
+    projects = rich_generator_progress("Retrieving projects", glapi.Project.search, **kwargs)
 
     if not projects:
         click.echo("No projects found.")
     elif format:
         [proj.write(output_dir, glapi.OutputFormat(format)) for proj in projects]
-        click.echo(f'Wrote {len(projects)} Projects to {output_dir}', err=True)
+        click.echo(f"Wrote {len(projects)} Projects to {output_dir}", err=True)
     else:
-        glapi.Project.print_table('GitLab Projects',
-                                  glapi.Project.DEFAULT_TABLE_COLUMNS,
-                                  projects)
+        glapi.Project.print_table("GitLab Projects", glapi.Project.DEFAULT_TABLE_COLUMNS, projects)
 
 
 @projects.command("create")

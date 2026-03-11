@@ -1,10 +1,12 @@
-import datetime
 import dataclasses
+import datetime
 import enum
 import logging
 import pathlib
-import rich
 import typing
+
+import rich
+
 from .base import *
 from .client import *
 from .exceptions import *
@@ -13,59 +15,52 @@ from .note import *
 from .user import *
 from .utils import *
 
-LOGGER = logging.getLogger('gitlab-api')
+LOGGER = logging.getLogger("gitlab-api")
 
 
 @dataclasses.dataclass
 class MrStatus:
-    """ Status of the merge request linked to an issue.
+    """Status of the merge request linked to an issue.
 
-        Captures the MR lifecycle signals that drive triage decisions
-        (existence, merge state, review  feedback, and pipeline health). """
+    Captures the MR lifecycle signals that drive triage decisions
+    (existence, merge state, review  feedback, and pipeline health)."""
+
     mr_exists: bool
     mr_merged: bool
     mr_has_feedback: bool
     pipeline_failing: bool
 
-class Issue(Base):
 
+class Issue(Base):
     DEFAULT_SEARCH_CRITERIA = {
-        'order_by': 'created_at',
-        'sort': SortOrder.DESCENDING.value,
+        "order_by": "created_at",
+        "sort": SortOrder.DESCENDING.value,
     }
 
     DEFAULT_TABLE_ATTRIBUTES = [
-        'IID',
-        'Title',
-        'Description',
-        'Labels',
-        'State',
-        'Assignee',
-        'Created at',
-        'Updated at',
+        "IID",
+        "Title",
+        "Description",
+        "Labels",
+        "State",
+        "Assignee",
+        "Created at",
+        "Updated at",
     ]
 
-    DEFAULT_TABLE_COLUMNS = [
-        'IID',
-        'Project',
-        'Title',
-        'State',
-        'Assignee',
-        'Created at',
-        'Updated at'
-    ]
+    DEFAULT_TABLE_COLUMNS = ["IID", "Project", "Title", "State", "Assignee", "Created at", "Updated at"]
 
     class State(str, enum.Enum):
-        OPENED = 'opened'
-        CLOSED = 'closed'
-        ALL = 'all'
+        OPENED = "opened"
+        CLOSED = "closed"
+        ALL = "all"
 
     class StateEvent(str, enum.Enum):
-        REOPEN = 'reopen'
-        CLOSE = 'close'
+        REOPEN = "reopen"
+        CLOSE = "close"
 
     @staticmethod
-    def search(**filter) -> typing.Generator[ProgressUpdate['Issue'], None, None]:
+    def search(**filter) -> typing.Generator[ProgressUpdate["Issue"], None, None]:
         import gitlab_api.project
 
         issues = Client.connection.issues.list(**filter)
@@ -87,11 +82,12 @@ class Issue(Base):
 
     def __init__(self, gl_data, project):
         import gitlab_api as glapi
+
         super().__init__(gl_data)
-        self.project: 'glapi.Project'       = project
-        self._labels: list[str]             = None
-        self._mrs: list['glapi.MR']         = None
-        self._notes: list['glapi.Note']     = None
+        self.project: "glapi.Project" = project
+        self._labels: list[str] = None
+        self._mrs: list["glapi.MR"] = None
+        self._notes: list["glapi.Note"] = None
         self._updated_at: datetime.datetime = None
         self._created_at: datetime.datetime = None
 
@@ -101,7 +97,7 @@ class Issue(Base):
 
     @property
     def ref(self) -> str:
-        return f'{self.project.path}#{self.iid}'
+        return f"{self.project.path}#{self.iid}"
 
     @property
     def title(self) -> str:
@@ -114,10 +110,10 @@ class Issue(Base):
     @property
     def assignee(self) -> User:
         if self.gl_data.assignee:
-            return User.get(self.gl_data.assignee['username'])
+            return User.get(self.gl_data.assignee["username"])
 
     @property
-    def state(self) -> 'Issue.State':
+    def state(self) -> "Issue.State":
         return Issue.State(self.gl_data.state)
 
     @property
@@ -135,11 +131,11 @@ class Issue(Base):
     @property
     def labels(self) -> list[str]:
         if self._labels is None:
-            self._labels = sorted(getattr(self.gl_data, 'labels', []))
+            self._labels = sorted(getattr(self.gl_data, "labels", []))
         return self._labels
 
     def scoped_label(self, scope: str) -> str:
-        scope =f'{scope}::'
+        scope = f"{scope}::"
         for label in self.gl_data.labels:
             if label.startswith(scope):
                 return label
@@ -147,9 +143,7 @@ class Issue(Base):
     @property
     def notes(self) -> list[Note]:
         if self._notes is None:
-            note_data = self.gl_data.notes.list(order_by="created_at",
-                                                sort="asc",
-                                                get_all=True)
+            note_data = self.gl_data.notes.list(order_by="created_at", sort="asc", get_all=True)
             self._notes = []
             for note in note_data:
                 if not note.system:
@@ -184,14 +178,14 @@ class Issue(Base):
 
             self._mrs = []
             for mr in mr_data:
-                mr = self.project.mr(mr['iid'])
+                mr = self.project.mr(mr["iid"])
 
                 self._mrs.append(mr)
 
         return self._mrs
 
     def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f'{self.project.safe_path}.issue-{self.iid}.{format.value}'
+        output_path = root / f"{self.project.safe_path}.issue-{self.iid}.{format.value}"
         return self._write(output_path, format)
 
     def create_comment(self, comment: str):
@@ -199,13 +193,11 @@ class Issue(Base):
         LOGGER.info(f"Posted comment on {self}[{gl_note.id}]")
         return Note(gl_note, self)
 
-    def edit(self) -> 'Editor':
+    def edit(self) -> "Editor":
         return Issue.Editor(self)
 
     def table(self, attributes: list[str] = None, title=None, show_notes=False, **kwargs) -> rich.table:
-        table = self._create_table(title,
-                                   attributes or Issue.DEFAULT_TABLE_ATTRIBUTES,
-                                   **kwargs)
+        table = self._create_table(title, attributes or Issue.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
 
         if show_notes:
             for n in self.notes:
@@ -214,18 +206,18 @@ class Issue(Base):
         return table
 
     def __str__(self) -> str:
-        return f'{self.project.path}#{self.iid}'
+        return f"{self.project.path}#{self.iid}"
 
     class Editor:
-
-        def __init__(self, issue: 'Issue'):
+        def __init__(self, issue: "Issue"):
             import gitlab_api as glapi
-            self._issue: 'Issue'            = issue
-            self.title: str                 = None
-            self.description: str           = None
-            self.state: 'Issue.StateEvent'  = None
-            self.assignee: glapi.User       = None
-            self.labels: set['str']         = set(issue.labels)
+
+            self._issue: "Issue" = issue
+            self.title: str = None
+            self.description: str = None
+            self.state: "Issue.StateEvent" = None
+            self.assignee: glapi.User = None
+            self.labels: set["str"] = set(issue.labels)
 
         def __enter__(self):
             return self
@@ -234,10 +226,14 @@ class Issue(Base):
             if exc_type is not None:
                 return
 
-            if self.title:          self._issue.gl_data.title = self.title
-            if self.description:    self._issue.gl_data.description = self.description
-            if self.state:          self._issue.gl_data.state_event = self.state
-            if self.assignee:       self._issue.gl_data.assignee_ids = [self.assignee.id]
+            if self.title:
+                self._issue.gl_data.title = self.title
+            if self.description:
+                self._issue.gl_data.description = self.description
+            if self.state:
+                self._issue.gl_data.state_event = self.state
+            if self.assignee:
+                self._issue.gl_data.assignee_ids = [self.assignee.id]
 
             self._issue.gl_data.labels = sorted(self.labels)
 

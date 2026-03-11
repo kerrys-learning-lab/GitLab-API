@@ -1,7 +1,9 @@
 import datetime
-import gitlab
 import logging
 import typing
+
+import gitlab
+
 from .base import *
 from .client import *
 from .exceptions import *
@@ -12,21 +14,21 @@ from .pipeline import *
 from .user import *
 from .utils import *
 
-LOGGER = logging.getLogger('gitlab-api')
+LOGGER = logging.getLogger("gitlab-api")
+
 
 class Project(Base):
-
-    _CACHE: dict[str, 'Project'] = {}
+    _CACHE: dict[str, "Project"] = {}
 
     DEFAULT_TABLE_COLUMNS = [
-        'ID',
-        'Path',
-        'Name',
-        'Visibility',
+        "ID",
+        "Path",
+        "Name",
+        "Visibility",
     ]
 
     @staticmethod
-    def create(name: str, namespace: str, visibility: str, description: str = None) -> 'Project':
+    def create(name: str, namespace: str, visibility: str, description: str = None) -> "Project":
         group = Group.get(namespace)
 
         payload = {
@@ -42,7 +44,7 @@ class Project(Base):
         return Project.get(project.id)
 
     @staticmethod
-    def search(**kwargs) -> typing.Generator[ProgressUpdate['Project'], None, None]:
+    def search(**kwargs) -> typing.Generator[ProgressUpdate["Project"], None, None]:
         search_results = Client.connection.projects.list(get_all=True, **kwargs)
 
         LOGGER.debug(f"Found {len(search_results)} projects. Fetching...")
@@ -54,7 +56,7 @@ class Project(Base):
                 pass
 
     @staticmethod
-    def get(project_id_or_path: int|str) -> 'Project':
+    def get(project_id_or_path: int | str) -> "Project":
         try:
             project = Project._get_cached_project(project_id_or_path)
             if not project:
@@ -65,7 +67,7 @@ class Project(Base):
                 project = Project(gl_data)
 
                 Project._CACHE[project.path] = project
-                LOGGER.debug(f'Retrieved project: {project.path} [{project.id}]')
+                LOGGER.debug(f"Retrieved project: {project.path} [{project.id}]")
 
             return project
         except gitlab.exceptions.GitlabGetError as ex:
@@ -99,7 +101,7 @@ class Project(Base):
 
     @property
     def safe_path(self) -> str:
-        return self.gl_data.path_with_namespace.replace('/', '--')
+        return self.gl_data.path_with_namespace.replace("/", "--")
 
     @property
     def slug(self) -> str:
@@ -149,11 +151,16 @@ class Project(Base):
     def archived(self) -> bool:
         return self.gl_data.archived
 
-    def create_issue(self, title: str, description: str = None, assignee: User = None, labels: list[str] = None) -> Issue:
-        payload = { 'title': title }
-        if description: payload['description'] = description
-        if assignee:    payload['assignee_ids'] = [assignee.id]
-        if labels:      payload['labels'] = list(labels)
+    def create_issue(
+        self, title: str, description: str = None, assignee: User = None, labels: list[str] = None
+    ) -> Issue:
+        payload = {"title": title}
+        if description:
+            payload["description"] = description
+        if assignee:
+            payload["assignee_ids"] = [assignee.id]
+        if labels:
+            payload["labels"] = list(labels)
 
         gl_issue = self.gl_data.issues.create(payload)
         issue = Issue(gl_issue, self)
@@ -164,16 +171,27 @@ class Project(Base):
 
         return issue
 
-    def create_merge_request(self, title: str, source_branch: str, target_branch: str, description: str = None, assignee: User = None, labels: list[str] = None) -> Issue:
+    def create_merge_request(
+        self,
+        title: str,
+        source_branch: str,
+        target_branch: str,
+        description: str = None,
+        assignee: User = None,
+        labels: list[str] = None,
+    ) -> Issue:
         payload = {
             "title": title,
             "source_branch": source_branch,
             "target_branch": target_branch,
         }
 
-        if description: payload['description'] = description
-        if assignee:    payload['assignee_ids'] = [assignee.id]
-        if labels:      payload['labels'] = list(labels)
+        if description:
+            payload["description"] = description
+        if assignee:
+            payload["assignee_ids"] = [assignee.id]
+        if labels:
+            payload["labels"] = list(labels)
 
         gl_mr = self.gl_data.mergerequests.create(payload)
         mr = MergeRequest(gl_mr, self)
@@ -226,10 +244,11 @@ class Project(Base):
             yield ProgressUpdate(mr, i, len(search_results))
 
     def get_pipeline(self, iid: int) -> Pipeline:
-        ''' Returns the Pipeline identified by the given IID, retrieving it
-            from GitLab if necessary '''
+        """Returns the Pipeline identified by the given IID, retrieving it
+        from GitLab if necessary"""
         pipeline = self.pipelines.get(iid)
-        if pipeline: return pipeline
+        if pipeline:
+            return pipeline
 
         # NOTE: The `gitlab` library does not provide a way to retrieve a
         #       Pipeline by IID.  Therefore, we use the search mechanism.
@@ -239,10 +258,10 @@ class Project(Base):
             if p.iid == iid:
                 return p
 
-        raise PipelineNotFoundError(f'Pipeline \'{iid}\' not found in Project \'{self.name}\'')
+        raise PipelineNotFoundError(f"Pipeline '{iid}' not found in Project '{self.name}'")
 
     def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f'{self.safe_path}.{format.value}'
+        output_path = root / f"{self.safe_path}.{format.value}"
         return self._write(output_path, format)
 
     def __str__(self) -> str:
@@ -252,18 +271,18 @@ class Project(Base):
         try:
             cached_pipeline = first_match(self.pipelines.values(), lambda x: x.id == id)
             if cached_pipeline:
-                LOGGER.debug(f'Cache hit for Pipeline {cached_pipeline.iid} ({id})')
+                LOGGER.debug(f"Cache hit for Pipeline {cached_pipeline.iid} ({id})")
                 return cached_pipeline
 
             gl_pipeline = self.gl_data.pipelines.get(id)
             pipeline = Pipeline(gl_pipeline, self)
             self.pipelines[gl_pipeline.iid] = pipeline
             return pipeline
-        except gitlab.exceptions.GitlabGetError as ex:
-            raise PipelineNotFoundError(f'Pipeline \'{id}\' not found in Project \'{self.name}\'')
+        except gitlab.exceptions.GitlabGetError:
+            raise PipelineNotFoundError(f"Pipeline '{id}' not found in Project '{self.name}'")
 
     @staticmethod
-    def _get_cached_project(project_id_or_path: int|str) -> 'Project':
+    def _get_cached_project(project_id_or_path: int | str) -> "Project":
         if isinstance(project_id_or_path, str):
             return Project._CACHE.get(project_id_or_path)
 

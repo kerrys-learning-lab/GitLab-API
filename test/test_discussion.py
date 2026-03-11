@@ -1,16 +1,17 @@
+from unittest.mock import MagicMock, PropertyMock, patch
+
 import pytest
-from unittest.mock import MagicMock, patch, PropertyMock
+
 from gitlab_api.discussion import Discussion
-from gitlab_api.note import Note
 from test.conftest import make_gl_user
 
 
 @pytest.fixture
 def mock_client():
-    with patch('gitlab_api.client._Client.connection', new_callable=PropertyMock) as mock_conn:
+    with patch("gitlab_api.client._Client.connection", new_callable=PropertyMock) as mock_conn:
         gl = MagicMock()
         mock_conn.return_value = gl
-        gl_user = make_gl_user(username='testuser')
+        gl_user = make_gl_user(username="testuser")
         gl.users.list.return_value = [gl_user]
         yield gl
 
@@ -32,16 +33,26 @@ class TestDiscussion:
         gl_disc = _make_gl_discussion(
             individual_note=False,
             notes=[
-                {'id': 1, 'body': 'first note', 'system': False,
-                 'author': {'username': 'testuser'},
-                 'created_at': '2024-01-01T00:00:00Z',
-                 'updated_at': '2024-01-01T00:00:00Z',
-                 'resolvable': False, 'resolved': False},
-                {'id': 2, 'body': 'second note', 'system': False,
-                 'author': {'username': 'testuser'},
-                 'created_at': '2024-01-02T00:00:00Z',
-                 'updated_at': '2024-01-02T00:00:00Z',
-                 'resolvable': False, 'resolved': False},
+                {
+                    "id": 1,
+                    "body": "first note",
+                    "system": False,
+                    "author": {"username": "testuser"},
+                    "created_at": "2024-01-01T00:00:00Z",
+                    "updated_at": "2024-01-01T00:00:00Z",
+                    "resolvable": False,
+                    "resolved": False,
+                },
+                {
+                    "id": 2,
+                    "body": "second note",
+                    "system": False,
+                    "author": {"username": "testuser"},
+                    "created_at": "2024-01-02T00:00:00Z",
+                    "updated_at": "2024-01-02T00:00:00Z",
+                    "resolvable": False,
+                    "resolved": False,
+                },
             ],
         )
         disc = Discussion(gl_disc, MagicMock())

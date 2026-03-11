@@ -1,6 +1,8 @@
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
-from gitlab_api.client import _Client, Client
+
+from gitlab_api.client import Client, _Client
 
 
 class TestClient:
@@ -25,17 +27,17 @@ class TestClient:
             pass
 
     def test_uses_env_vars(self):
-        with patch.dict('os.environ', {'GITLAB_URL': 'https://gl.example.com', 'GITLAB_TOKEN': 'testtoken'}):
-            with patch('gitlab.Gitlab') as MockGitlab:
+        with patch.dict("os.environ", {"GITLAB_URL": "https://gl.example.com", "GITLAB_TOKEN": "testtoken"}):
+            with patch("gitlab.Gitlab") as MockGitlab:
                 mock_gl = MagicMock()
                 MockGitlab.return_value = mock_gl
-                result = Client.connection
-                MockGitlab.assert_called_once_with('https://gl.example.com', private_token='testtoken')
+                _ = Client.connection
+                MockGitlab.assert_called_once_with("https://gl.example.com", private_token="testtoken")
                 mock_gl.auth.assert_called_once()
 
     def test_singleton_behavior(self):
-        with patch.dict('os.environ', {'GITLAB_URL': 'https://gl.example.com', 'GITLAB_TOKEN': 'testtoken'}):
-            with patch('gitlab.Gitlab') as MockGitlab:
+        with patch.dict("os.environ", {"GITLAB_URL": "https://gl.example.com", "GITLAB_TOKEN": "testtoken"}):
+            with patch("gitlab.Gitlab") as MockGitlab:
                 mock_gl = MagicMock()
                 MockGitlab.return_value = mock_gl
                 conn1 = Client.connection
@@ -44,6 +46,6 @@ class TestClient:
                 MockGitlab.assert_called_once()
 
     def test_missing_env_vars_raises(self):
-        with patch.dict('os.environ', {}, clear=True):
+        with patch.dict("os.environ", {}, clear=True):
             with pytest.raises(KeyError):
                 Client.connection

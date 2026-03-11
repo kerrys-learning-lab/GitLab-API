@@ -1,6 +1,7 @@
 import datetime
 import logging
 import typing
+
 from .base import *
 from .client import *
 from .discussion import *
@@ -8,48 +9,48 @@ from .exceptions import *
 from .user import *
 from .utils import *
 
-LOGGER = logging.getLogger('gitlab-api')
+LOGGER = logging.getLogger("gitlab-api")
+
 
 class MergeRequest(Base):
-
     DEFAULT_SEARCH_CRITERIA = {
-        'order_by': 'updated_at',
-        'sort': SortOrder.DESCENDING.value,
+        "order_by": "updated_at",
+        "sort": SortOrder.DESCENDING.value,
     }
 
     DEFAULT_TABLE_ATTRIBUTES = [
-        'IID',
-        'Project',
-        'Title',
-        'Description',
-        'Labels',
-        'State',
-        'Author',
-        'Source branch',
-        'Target branch',
-        'Created at',
-        'Updated at',
-        'Merged by',
+        "IID",
+        "Project",
+        "Title",
+        "Description",
+        "Labels",
+        "State",
+        "Author",
+        "Source branch",
+        "Target branch",
+        "Created at",
+        "Updated at",
+        "Merged by",
     ]
 
     DEFAULT_TABLE_COLUMNS = [
-        'IID',
-        'Project',
-        'Title',
-        'State',
-        'Author',
-        'Target branch',
-        'Updated at',
+        "IID",
+        "Project",
+        "Title",
+        "State",
+        "Author",
+        "Target branch",
+        "Updated at",
     ]
 
     class State(str, enum.Enum):
-        OPENED = 'opened'
-        CLOSED = 'closed'
-        MERGED = 'merged'
-        ALL = 'all'
+        OPENED = "opened"
+        CLOSED = "closed"
+        MERGED = "merged"
+        ALL = "all"
 
     @staticmethod
-    def search(**filter) -> typing.Generator[ProgressUpdate['MergeRequest'], None, None]:
+    def search(**filter) -> typing.Generator[ProgressUpdate["MergeRequest"], None, None]:
         import gitlab_api.project
 
         search_results = Client.connection.mergerequests.list(**filter)
@@ -65,15 +66,16 @@ class MergeRequest(Base):
 
     def __init__(self, gl_data, project):
         import gitlab_api.project
+
         super().__init__(gl_data)
-        self.project: gitlab_api.Project    = project
-        self._labels: list[str]             = None
+        self.project: gitlab_api.Project = project
+        self._labels: list[str] = None
         self._discussions = None
         self._notes = None
         self._updated_at: datetime.datetime = None
         self._created_at: datetime.datetime = None
-        self._merged_at:  datetime.datetime = None
-        self._closed_at:  datetime.datetime = None
+        self._merged_at: datetime.datetime = None
+        self._closed_at: datetime.datetime = None
 
     @property
     def iid(self) -> int:
@@ -96,17 +98,17 @@ class MergeRequest(Base):
         return self.gl_data.target_branch
 
     @property
-    def state(self) -> 'MergeRequest.State':
+    def state(self) -> "MergeRequest.State":
         return MergeRequest.State(self.gl_data.state)
 
     @property
     def author(self) -> User:
-        return User.get(self.gl_data.author['username'])
+        return User.get(self.gl_data.author["username"])
 
     @property
     def assignee(self) -> User:
         if self.gl_data.assignee:
-            return User.get(self.gl_data.assignee['username'])
+            return User.get(self.gl_data.assignee["username"])
 
     @property
     def url(self) -> str:
@@ -115,16 +117,16 @@ class MergeRequest(Base):
     @property
     def merged_by(self) -> User:
         if self.gl_data.merge_user:
-            return User.get(self.gl_data.merge_user['username'])
+            return User.get(self.gl_data.merge_user["username"])
 
     @property
     def closed_by(self) -> User:
         if self.gl_data.closed_by:
-            return User.get(self.gl_data.closed_by['username'])
+            return User.get(self.gl_data.closed_by["username"])
 
     @property
     def reviewers(self) -> list[User]:
-        return [User.get(rev) for rev in getattr(self.gl_data, 'reviewers', [])]
+        return [User.get(rev) for rev in getattr(self.gl_data, "reviewers", [])]
 
     def is_reviewer(self, reviewer: str) -> bool:
         return any(r.get("username") == reviewer for r in self.reviewers)
@@ -182,11 +184,11 @@ class MergeRequest(Base):
     @property
     def labels(self) -> list[str]:
         if self._labels is None:
-            self._labels = sorted(getattr(self.gl_data, 'labels', []))
+            self._labels = sorted(getattr(self.gl_data, "labels", []))
         return self._labels
 
     def scoped_label(self, scope: str) -> str:
-        scope =f'{scope}::'
+        scope = f"{scope}::"
         for label in self.gl_data.labels:
             if label.startswith(scope):
                 return label
@@ -216,9 +218,7 @@ class MergeRequest(Base):
     @property
     def notes(self) -> list[Note]:
         if self._notes is None:
-            note_data = self.gl_data.notes.list(order_by="created_at",
-                                                sort="asc",
-                                                get_all=True)
+            note_data = self.gl_data.notes.list(order_by="created_at", sort="asc", get_all=True)
             self._notes = []
             for note in note_data:
                 if not note.system:
@@ -233,10 +233,9 @@ class MergeRequest(Base):
             return self.notes[-1]
 
     def merge(self, auto_merge=True, remove_source_branch=True, squash=True, **kwargs):
-        self.gl_data.merge(auto_merge=auto_merge,
-                           should_remove_source_branch=remove_source_branch,
-                           squash=squash,
-                           **kwargs)
+        self.gl_data.merge(
+            auto_merge=auto_merge, should_remove_source_branch=remove_source_branch, squash=squash, **kwargs
+        )
 
     def create_comment(self, comment: str):
         gl_note = self.gl_data.notes.create({"body": comment})
@@ -244,21 +243,20 @@ class MergeRequest(Base):
         return Note(gl_note, self)
 
     def __str__(self) -> str:
-        return f'{self.project.path}!{self.iid}'
+        return f"{self.project.path}!{self.iid}"
 
     def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f'{self.project.safe_path}.mr-{self.iid}.{format.value}'
+        output_path = root / f"{self.project.safe_path}.mr-{self.iid}.{format.value}"
         return self._write(output_path, format)
 
     def table(self, attributes: list[str] = None, title=None, show_notes=False, **kwargs) -> rich.table:
-        table = self._create_table(title,
-                                   attributes or MergeRequest.DEFAULT_TABLE_ATTRIBUTES,
-                                   **kwargs)
+        table = self._create_table(title, attributes or MergeRequest.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
 
         if show_notes:
             for n in self.notes:
                 table.add_row(n.title, to_string(n.body))
 
         return table
+
 
 MR = MergeRequest
