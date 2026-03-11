@@ -1,5 +1,5 @@
-import pytest
 from unittest.mock import MagicMock
+
 from gitlab_api.cli.utils import filter_by_exclude_project
 
 
@@ -11,7 +11,6 @@ def _make_item(project_path):
 
 
 class TestFilterByExcludeProject:
-
     def test_empty_exclude_returns_all(self):
         items = [_make_item("group/project-a"), _make_item("group/project-b")]
         result = filter_by_exclude_project(items, ())

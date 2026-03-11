@@ -1,9 +1,10 @@
 import os
+
 import gitlab
 import gitlab.exceptions
 
-class _Client:
 
+class _Client:
     _GL: gitlab.Gitlab = None
 
     @property
@@ -20,5 +21,6 @@ class _Client:
             Client._GL = gitlab.Gitlab(url, private_token=token)
             Client._GL.auth()
         return Client._GL
+
 
 Client = _Client()

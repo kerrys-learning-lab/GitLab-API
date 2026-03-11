@@ -1,14 +1,16 @@
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
+
 from gitlab_api.exceptions import (
     GitlabError,
     GroupNotFoundError,
-    ProjectNotFoundError,
-    UserNotFoundError,
+    InvalidGitlabProjectError,
     IssueNotFoundError,
     MergeRequestNotFoundError,
     PipelineNotFoundError,
-    InvalidGitlabProjectError,
+    ProjectNotFoundError,
+    UserNotFoundError,
 )
 
 
@@ -33,18 +35,18 @@ class TestExceptionHierarchy:
 class TestInvalidGitlabProjectError:
     def test_assert_valid_normal_path(self):
         project = MagicMock()
-        project.path = 'kerrys-learning-lab/my-project'
+        project.path = "kerrys-learning-lab/my-project"
         # Should not raise
         InvalidGitlabProjectError.assert_valid(project)
 
     def test_assert_valid_raises_for_instance_path(self):
         project = MagicMock()
-        project.path = 'gitlab-instance-abc123/monitoring'
+        project.path = "gitlab-instance-abc123/monitoring"
         with pytest.raises(InvalidGitlabProjectError):
             InvalidGitlabProjectError.assert_valid(project)
 
     def test_assert_valid_various_instance_patterns(self):
         project = MagicMock()
-        project.path = 'gitlab-instance-xyz789/anything'
+        project.path = "gitlab-instance-xyz789/anything"
         with pytest.raises(InvalidGitlabProjectError):
             InvalidGitlabProjectError.assert_valid(project)

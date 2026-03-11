@@ -1,6 +1,6 @@
 import datetime
-import pytest
 from unittest.mock import MagicMock
+
 from gitlab_api.job import Job
 from test.conftest import make_gl_job
 
@@ -12,17 +12,17 @@ class TestJob:
         assert job.id == 300
 
     def test_name(self):
-        gl_job = make_gl_job(name='build-job')
+        gl_job = make_gl_job(name="build-job")
         job = Job(gl_job, MagicMock())
-        assert job.name == 'build-job'
+        assert job.name == "build-job"
 
     def test_stage(self):
-        gl_job = make_gl_job(stage='deploy')
+        gl_job = make_gl_job(stage="deploy")
         job = Job(gl_job, MagicMock())
-        assert job.stage == 'deploy'
+        assert job.stage == "deploy"
 
     def test_status(self):
-        gl_job = make_gl_job(status='success')
+        gl_job = make_gl_job(status="success")
         job = Job(gl_job, MagicMock())
         assert job.status == Job.Status.SUCCESS
 

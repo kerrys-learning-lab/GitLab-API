@@ -1,16 +1,18 @@
-import gitlab as gitlab_lib
 import logging
+
+import gitlab as gitlab_lib
+
 from .client import *
 from .exceptions import *
 
-LOGGER = logging.getLogger('gitlab-api')
+LOGGER = logging.getLogger("gitlab-api")
+
 
 class Group:
-
-    _CACHE: dict[int, 'Group'] = {}
+    _CACHE: dict[int, "Group"] = {}
 
     @staticmethod
-    def get(group_id_or_path) -> 'Group':
+    def get(group_id_or_path) -> "Group":
         group = Group._get_cached_group(group_id_or_path)
         if not group:
             try:
@@ -28,7 +30,7 @@ class Group:
         return self.gl_group.__getattr__(name)
 
     @staticmethod
-    def _get_cached_group(group_id_or_path: int|str) -> 'Group':
+    def _get_cached_group(group_id_or_path: int | str) -> "Group":
         if isinstance(group_id_or_path, str):
             return Group._CACHE.get(group_id_or_path)
 

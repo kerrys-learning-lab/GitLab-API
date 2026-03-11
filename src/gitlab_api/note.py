@@ -1,15 +1,17 @@
 import datetime
+
 import rich.table
+
 from .base import *
 from .user import *
 
-class Note(Base):
 
+class Note(Base):
     DEFAULT_TABLE_ATTRIBUTES = [
-        'ID',
-        'Author',
-        'Created at',
-        'Body',
+        "ID",
+        "Author",
+        "Created at",
+        "Body",
     ]
 
     def __init__(self, gl_data, parent):
@@ -29,7 +31,7 @@ class Note(Base):
 
     @property
     def author(self) -> User:
-        return User.get(self.gl_data.author['username'])
+        return User.get(self.gl_data.author["username"])
 
     @property
     def system(self) -> bool:
@@ -57,13 +59,10 @@ class Note(Base):
 
     @property
     def title(self) -> str:
-        return f'{self.author.username} - {self.created_at}'
+        return f"{self.author.username} - {self.created_at}"
 
     def table(self, attributes: list[str] = None, title=None, **kwargs) -> rich.table:
-        return self._create_table(title,
-                                  attributes or Note.DEFAULT_TABLE_ATTRIBUTES,
-                                  **kwargs)
+        return self._create_table(title, attributes or Note.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
 
     def nested_table(self, attributes: list[str] = None, **kwargs) -> rich.table:
-        return self._nested_table(attributes or Note.DEFAULT_TABLE_ATTRIBUTES,
-                                  **kwargs)
+        return self._nested_table(attributes or Note.DEFAULT_TABLE_ATTRIBUTES, **kwargs)

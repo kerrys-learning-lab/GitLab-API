@@ -1,14 +1,16 @@
 import copy
 import logging
-import sys
-import click
-import gitlab_api as glapi
 import pathlib
-from rich.console import Console
-from rich.markdown import Markdown
+import sys
+
+import click
+
+import gitlab_api as glapi
+
 from .utils import *
 
-LOGGER = logging.getLogger('gitlab-api.cli')
+LOGGER = logging.getLogger("gitlab-api.cli")
+
 
 def _read_description(description):
     """If description is '-', read from stdin; otherwise return as-is."""
@@ -40,13 +42,34 @@ def mrs():
 
 
 @mrs.command("ls")
-@click.option("--state", default=glapi.MergeRequest.State.OPENED.value, type=click.Choice(s.value for s in glapi.MergeRequest.State), show_default=True, help="Filter by MR state.")
+@click.option(
+    "--state",
+    default=glapi.MergeRequest.State.OPENED.value,
+    type=click.Choice(s.value for s in glapi.MergeRequest.State),
+    show_default=True,
+    help="Filter by MR state.",
+)
 @click.option("--assignee", "assignee_username", default=None, help="Filter by assignee username.")
 @click.option("--limit", default=50, show_default=True, help="Maximum number of MRs to return.")
-@click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
-@click.option("--output-dir", type=pathlib.Path, default=None, help="Directory for file output. Required with --format to write files; omit to print to stdout.")
+@click.option(
+    "--format",
+    "format",
+    type=click.Choice(m.value for m in glapi.OutputFormat),
+    help="Output formatted to the given directory, one file for each Issue.",
+)
+@click.option(
+    "--output-dir",
+    type=pathlib.Path,
+    default=None,
+    help="Directory for file output. Required with --format to write files; omit to print to stdout.",
+)
 @click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. iid,title,state).")
-@click.option("--exclude-project", "exclude_projects", multiple=True, help="Exclude MRs from this project (repeatable). Supports suffix matching.")
+@click.option(
+    "--exclude-project",
+    "exclude_projects",
+    multiple=True,
+    help="Exclude MRs from this project (repeatable). Supports suffix matching.",
+)
 @click.argument("project", default=None)
 def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns, exclude_projects):
     """List merge requests for a project, or globally if --project is omitted."""
@@ -66,11 +89,7 @@ def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns
         proj = glapi.Project.get(project)
         func = proj.search_merge_requests
 
-    merge_requests = rich_generator_progress('Retrieving MRs',
-                                             func,
-                                             per_page=limit,
-                                             get_all=True,
-                                             **kwargs)
+    merge_requests = rich_generator_progress("Retrieving MRs", func, per_page=limit, get_all=True, **kwargs)
 
     merge_requests = filter_by_exclude_project(merge_requests, exclude_projects)
 
@@ -79,7 +98,7 @@ def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns
         click.echo(f"No {state_label} merge requests found.")
     elif format and output_dir is not None:
         [mr.write(output_dir, glapi.OutputFormat(format)) for mr in merge_requests]
-        click.echo(f'Wrote {len(merge_requests)} Merge Requests to {output_dir}', err=True)
+        click.echo(f"Wrote {len(merge_requests)} Merge Requests to {output_dir}", err=True)
     elif format:
         dump_to_stdout(merge_requests, glapi.OutputFormat(format))
     else:
@@ -87,14 +106,19 @@ def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns
             table_columns = parse_columns(columns, glapi.MergeRequest.DEFAULT_TABLE_COLUMNS)
         else:
             table_columns = copy.deepcopy(glapi.MergeRequest.DEFAULT_TABLE_COLUMNS)
-            if not global_query: table_columns.remove('Project')
-        glapi.Issue.print_table('GitLab Merge Requests',
-                                table_columns,
-                                merge_requests)
+            if not global_query:
+                table_columns.remove("Project")
+        glapi.Issue.print_table("GitLab Merge Requests", table_columns, merge_requests)
+
 
 @mrs.command("get")
-@click.option("--show-notes", is_flag=True, help='Show Merge Reques notes')
-@click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
+@click.option("--show-notes", is_flag=True, help="Show Merge Reques notes")
+@click.option(
+    "--format",
+    "format",
+    type=click.Choice(m.value for m in glapi.OutputFormat),
+    help="Output formatted to the given directory, one file for each Issue.",
+)
 @click.argument("project", required=True)
 @click.argument("iid", required=True, type=int)
 def mrs_get(project, iid, format, show_notes):
@@ -131,14 +155,16 @@ def mrs_create(project, source_branch, target_branch, title, description, assign
     try:
         proj = glapi.Project.get(project)
         assignee = glapi.User.get(assignee_username) if assignee_username else None
-        description = glapi.read_stdin(description, 'Provide a description')
+        description = glapi.read_stdin(description, "Provide a description")
 
-        proj.create_merge_request(title,
-                                  source_branch,
-                                  target_branch,
-                                  description=description,
-                                  assignee=assignee,
-                                  labels=list(labels) if labels else None)
+        proj.create_merge_request(
+            title,
+            source_branch,
+            target_branch,
+            description=description,
+            assignee=assignee,
+            labels=list(labels) if labels else None,
+        )
     except glapi.ProjectNotFoundError:
         LOGGER.error(f"Project '{project}' not found.")
     except glapi.UserNotFoundError:
@@ -146,9 +172,15 @@ def mrs_create(project, source_branch, target_branch, title, description, assign
 
 
 @mrs.command("merge")
-@click.option("--now", "now", is_flag=True, default=False, help="Merge immediately rathan than waiting for the pipeline to succeed.")
-@click.option('--no-squash', is_flag=True, default=False, help="Don't squach commits")
-@click.option('--keep-source', is_flag=True, default=False, help="Don't remove the source branch")
+@click.option(
+    "--now",
+    "now",
+    is_flag=True,
+    default=False,
+    help="Merge immediately rathan than waiting for the pipeline to succeed.",
+)
+@click.option("--no-squash", is_flag=True, default=False, help="Don't squach commits")
+@click.option("--keep-source", is_flag=True, default=False, help="Don't remove the source branch")
 @click.argument("project", required=True)
 @click.argument("iid", required=True, type=int)
 def mrs_merge(project, iid, now, no_squash, keep_source):
@@ -175,13 +207,13 @@ def mrs_merge(project, iid, now, no_squash, keep_source):
 @click.argument("project", required=True)
 @click.argument("iid", required=True, type=int)
 @click.argument("message", required=True)
-def mrs_comment( project, iid, message):
+def mrs_comment(project, iid, message):
     """Post a comment on a merge request."""
 
     try:
-        proj = glapi.Project.get( project)
+        proj = glapi.Project.get(project)
         mr = proj.get_mr(iid)
-        message = glapi.read_stdin(message, 'Provide a comment')
+        message = glapi.read_stdin(message, "Provide a comment")
         mr.create_comment(message)
     except glapi.ProjectNotFoundError:
         LOGGER.error(f"Project '{project}' not found.")
