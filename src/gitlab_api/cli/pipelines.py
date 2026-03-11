@@ -48,6 +48,11 @@ def pipelines_ls(project, ref, status, limit, format, output_dir, columns):
     else:
         table_columns = glapi.Pipeline.DEFAULT_TABLE_COLUMNS
 
+    if columns:
+        table_columns = parse_columns(columns, glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
+    else:
+        table_columns = glapi.Pipeline.DEFAULT_TABLE_COLUMNS
+
     glapi.Pipeline.print_table(f'Pipelines for Project \'{proj.name}\'',
                                table_columns,
                                pipelines)
