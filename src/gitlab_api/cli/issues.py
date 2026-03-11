@@ -24,7 +24,8 @@ def issues():
 @click.option("--limit", default=50, show_default=True, help="Maximum number of issues to return.")
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
 @click.option("--output-dir", type=pathlib.Path, default=".")
-def issues_ls(project, state, assignee_username, labels, limit, format, output_dir):
+@click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. iid,title,labels).")
+def issues_ls(project, state, assignee_username, labels, limit, format, output_dir, columns):
     """List issues for a project, or globally if --project is omitted."""
     global_query = project is None
 
@@ -58,10 +59,13 @@ def issues_ls(project, state, assignee_username, labels, limit, format, output_d
         click.echo(f'Wrote {len(issue_list)} Issues to {output_dir}', err=True)
         return
     else:
-        columns = copy.deepcopy(glapi.Issue.DEFAULT_TABLE_COLUMNS)
-        if not global_query: columns.remove('Project')
+        if columns:
+            table_columns = parse_columns(columns, glapi.Issue.DEFAULT_TABLE_COLUMNS)
+        else:
+            table_columns = copy.deepcopy(glapi.Issue.DEFAULT_TABLE_COLUMNS)
+            if not global_query: table_columns.remove('Project')
         glapi.Issue.print_table('GitLab Issues',
-                                columns,
+                                table_columns,
                                 issue_list)
 
 @issues.command("get")

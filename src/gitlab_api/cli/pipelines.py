@@ -17,8 +17,9 @@ def pipelines():
 @click.option("--limit", default=20, show_default=True, help="Maximum number of pipelines to return.")
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
 @click.option("--output-dir", type=pathlib.Path, default=".")
+@click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. id,status,ref).")
 @click.argument("project")
-def pipelines_ls(project, ref, status, limit, format, output_dir):
+def pipelines_ls(project, ref, status, limit, format, output_dir, columns):
     """List recent pipelines for a project."""
     proj = glapi.Project.get(project)
 
@@ -39,8 +40,13 @@ def pipelines_ls(project, ref, status, limit, format, output_dir):
         click.echo(f'Wrote {len(pipelines)} Pipelines to {output_dir}', err=True)
         return
 
+    if columns:
+        table_columns = parse_columns(columns, glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
+    else:
+        table_columns = glapi.Pipeline.DEFAULT_TABLE_COLUMNS
+
     glapi.Pipeline.print_table(f'Pipelines for Project \'{proj.name}\'',
-                               glapi.Pipeline.DEFAULT_TABLE_COLUMNS,
+                               table_columns,
                                pipelines)
 
 @pipelines.command("get")

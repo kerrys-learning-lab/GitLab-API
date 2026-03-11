@@ -45,8 +45,9 @@ def mrs():
 @click.option("--limit", default=50, show_default=True, help="Maximum number of MRs to return.")
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
 @click.option("--output-dir", type=pathlib.Path, default=".")
+@click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. iid,title,state).")
 @click.argument("project", default=None)
-def mrs_ls(project, state, assignee_username, limit, format, output_dir):
+def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns):
     """List merge requests for a project, or globally if --project is omitted."""
     global_query = project is None
 
@@ -77,10 +78,13 @@ def mrs_ls(project, state, assignee_username, limit, format, output_dir):
         [mr.write(output_dir, glapi.OutputFormat(format)) for mr in merge_requests]
         click.echo(f'Wrote {len(merge_requests)} Merge Requests to {output_dir}', err=True)
     else:
-        columns = copy.deepcopy(glapi.MergeRequest.DEFAULT_TABLE_COLUMNS)
-        if not global_query: columns.remove('Project')
+        if columns:
+            table_columns = parse_columns(columns, glapi.MergeRequest.DEFAULT_TABLE_COLUMNS)
+        else:
+            table_columns = copy.deepcopy(glapi.MergeRequest.DEFAULT_TABLE_COLUMNS)
+            if not global_query: table_columns.remove('Project')
         glapi.Issue.print_table('GitLab Merge Requests',
-                                columns,
+                                table_columns,
                                 merge_requests)
 
 @mrs.command("get")
