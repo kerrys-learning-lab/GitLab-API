@@ -46,8 +46,9 @@ def mrs():
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
 @click.option("--output-dir", type=pathlib.Path, default=None, help="Directory for file output. Required with --format to write files; omit to print to stdout.")
 @click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. iid,title,state).")
+@click.option("--exclude-project", "exclude_projects", multiple=True, help="Exclude MRs from this project (repeatable). Supports suffix matching.")
 @click.argument("project", default=None)
-def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns):
+def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns, exclude_projects):
     """List merge requests for a project, or globally if --project is omitted."""
     global_query = project is None
 
@@ -70,6 +71,8 @@ def mrs_ls(project, state, assignee_username, limit, format, output_dir, columns
                                              per_page=limit,
                                              get_all=True,
                                              **kwargs)
+
+    merge_requests = filter_by_exclude_project(merge_requests, exclude_projects)
 
     if not merge_requests:
         state_label = "open" if state == "opened" else state

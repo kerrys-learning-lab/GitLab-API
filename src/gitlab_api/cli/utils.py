@@ -9,6 +9,28 @@ from gitlab_api.base import Base
 from gitlab_api.utils import OutputFormat
 
 
+def filter_by_exclude_project(items: list, exclude_projects: tuple[str, ...]) -> list:
+    """Filter out items whose project path matches any of the exclude patterns.
+
+    Each item must have a ``project`` attribute with a ``path`` property that
+    returns the full project path (e.g. ``group/subgroup/project``).
+
+    Matching is done by suffix: if the user passes ``my-project``, it will
+    match ``group/subgroup/my-project``.  A full path also works.
+    """
+    if not exclude_projects:
+        return items
+
+    def _matches(item):
+        project_path = item.project.path
+        for pattern in exclude_projects:
+            if project_path == pattern or project_path.endswith(f'/{pattern}'):
+                return True
+        return False
+
+    return [item for item in items if not _matches(item)]
+
+
 def parse_columns(columns_str: str, valid_columns: list[str]) -> list[str]:
     """Parse a comma-separated columns string and validate against valid columns.
 

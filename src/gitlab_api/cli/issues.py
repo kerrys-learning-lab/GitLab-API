@@ -25,7 +25,8 @@ def issues():
 @click.option("--format", "format", type=click.Choice(m.value for m in glapi.OutputFormat), help="Output formatted to the given directory, one file for each Issue.")
 @click.option("--output-dir", type=pathlib.Path, default=None, help="Directory for file output. Required with --format to write files; omit to print to stdout.")
 @click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. iid,title,labels).")
-def issues_ls(project, state, assignee_username, labels, limit, format, output_dir, columns):
+@click.option("--exclude-project", "exclude_projects", multiple=True, help="Exclude issues from this project (repeatable). Supports suffix matching.")
+def issues_ls(project, state, assignee_username, labels, limit, format, output_dir, columns, exclude_projects):
     """List issues for a project, or globally if --project is omitted."""
     global_query = project is None
 
@@ -50,6 +51,8 @@ def issues_ls(project, state, assignee_username, labels, limit, format, output_d
                                          per_page=limit,
                                          get_all=True,
                                          **kwargs)
+
+    issue_list = filter_by_exclude_project(issue_list, exclude_projects)
 
     if not issue_list:
         state_label = "open" if state == "opened" else state
