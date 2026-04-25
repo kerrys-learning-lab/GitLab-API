@@ -106,11 +106,6 @@ class Project(Base):
         return self.gl_data.id
 
     @property
-    def iid(self) -> int:
-        # Projects don't have an IID, so we'll just make it a synonym for ID
-        return self.gl_data.id
-
-    @property
     def name(self) -> str:
         # Like 'Ansible'
         return self.gl_data.name

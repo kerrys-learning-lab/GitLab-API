@@ -64,8 +64,9 @@ class Base(abc.ABC):
         clu.stream(self.asdict(), format, stream=stream)
 
     @property
+    @abc.abstractmethod
     def filestem(self) -> str:
-        return f'{self.__class__.__name__}-{self.iid}'
+        ''' Filesystem-safe stem used when persisting this object to disk '''
 
     @property
     @abc.abstractmethod

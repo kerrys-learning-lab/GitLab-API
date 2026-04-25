@@ -62,5 +62,9 @@ class Note(Base):
         return f"{self.author.username} - {self.created_at}"
 
     @property
+    def filestem(self) -> str:
+        return f"Note-{self.id}"
+
+    @property
     def default_table_attributes(self):
         return Note.DEFAULT_TABLE_ATTRIBUTES

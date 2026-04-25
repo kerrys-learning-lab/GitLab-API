@@ -234,6 +234,10 @@ class MergeRequest(Base):
             return self.notes[-1]
 
     @property
+    def filestem(self) -> str:
+        return f"MergeRequest-{self.iid}"
+
+    @property
     def default_table_attributes(self):
         return MergeRequest.DEFAULT_TABLE_ATTRIBUTES
 

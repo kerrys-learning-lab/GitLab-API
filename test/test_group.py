@@ -62,3 +62,11 @@ class TestGroup:
         # Group.__getattr__ delegates to gl_group.__getattr__
         # Since some_attr is set on the object, it should be accessible
         assert group.some_attr == "test_value"
+
+    def test_filestem_uses_group_prefix(self, mock_client):
+        """Regression test: previously Group.filestem returned 'Project-...'
+        (a copy-paste bug from Project.filestem)."""
+        gl_group = FakeGlGroup(full_path="kerrys-learning-lab/devsecops", id=10)
+        mock_client.groups.get.return_value = gl_group
+        group = Group.get("kerrys-learning-lab/devsecops")
+        assert group.filestem == "Group-kerrys-learning-lab--devsecops"

@@ -41,11 +41,6 @@ class Job(Base):
         return int(self.gl_data.id)
 
     @property
-    def iid(self) -> int:
-        # Jobs don't have an IID, so we'll just make it a synonym for ID
-        return self.id
-
-    @property
     def name(self) -> str:
         return self.gl_data.name
 
@@ -67,6 +62,10 @@ class Job(Base):
             seconds = getattr(self.gl_data, "duration", None)
             self._duration = datetime.timedelta(seconds=seconds) if seconds is not None else seconds
         return self._duration
+
+    @property
+    def filestem(self) -> str:
+        return f"Job-{self.id}"
 
     @property
     def default_table_attributes(self):

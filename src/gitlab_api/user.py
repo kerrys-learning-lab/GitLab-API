@@ -111,6 +111,10 @@ class User(Base):
         return self._last_signin
 
     @property
+    def filestem(self) -> str:
+        return f"User-{self.username}"
+
+    @property
     def default_table_attributes(self) -> list[str]:
         return User.DEFAULT_TABLE_ATTRIBUTES
 
