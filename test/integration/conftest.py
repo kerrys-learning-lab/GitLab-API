@@ -39,16 +39,22 @@ ORPHAN_PROJECT_NAME_RE = re.compile(r"^gl-test-[0-9a-f]{12}$")
 def run_gl(*args, check=True, allow_fail=False):
     """Run a ``gl`` CLI command and return a CompletedProcess.
 
+    This intentionally invokes the CLI via ``python -m gitlab_api.cli.main``
+    so that integration tests exercise the **working tree** rather than the
+    installed ``gl`` binary. Running the installed binary risks silently
+    testing stale code if the developer forgot to ``uv tool upgrade``
+    (see issue #11).
+
     Parameters
     ----------
     *args : str
-        Arguments passed after ``gl --silent``.
+        Arguments passed after ``--silent``.
     check : bool
         If True (default), raise on non-zero exit code unless *allow_fail*.
     allow_fail : bool
         If True, never raise — just return the result regardless of exit code.
     """
-    cmd = ["gl", "--silent", *args]
+    cmd = [sys.executable, "-m", "gitlab_api.cli.main", "--silent", *args]
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if check and not allow_fail and result.returncode != 0:
         raise RuntimeError(

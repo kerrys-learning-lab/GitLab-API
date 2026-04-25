@@ -1,5 +1,7 @@
 """Integration tests for global CLI options (--silent, --verbose)."""
 
+import sys
+
 import pytest
 
 from .conftest import run_gl
@@ -22,7 +24,7 @@ class TestGlobalOptions:
         import subprocess
 
         # Run without the --silent that run_gl adds
-        cmd = ["gl", "--verbose", "users", "ls", "--search", "kerry"]
+        cmd = [sys.executable, "-m", "gitlab_api.cli.main", "--verbose", "users", "ls", "--search", "kerry"]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
         assert result.returncode == 0
         # Verbose mode should produce more stderr output (DEBUG messages)
@@ -32,7 +34,7 @@ class TestGlobalOptions:
         """``gl --silent --verbose`` should fail with a usage error."""
         import subprocess
 
-        cmd = ["gl", "--silent", "--verbose", "users", "ls"]
+        cmd = [sys.executable, "-m", "gitlab_api.cli.main", "--silent", "--verbose", "users", "ls"]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
         assert result.returncode != 0
         combined = result.stdout + result.stderr
