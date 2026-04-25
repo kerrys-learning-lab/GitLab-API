@@ -206,6 +206,9 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+local = [
+    { name = "command-line-utilities" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -225,6 +228,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.0.0" },
     { name = "ruff", specifier = ">=0.15.5" },
 ]
+local = [{ name = "command-line-utilities" }]
 
 [[package]]
 name = "humanize"

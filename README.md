@@ -1,5 +1,74 @@
 # GitLab API
 
+## Installation
+
+### User install
+
+For someone who just wants the `gl` CLI:
+
+1. Configure `~/.netrc` with credentials for the self-hosted GitLab PyPI
+   registry. The file must be mode `600`:
+
+   ```
+   machine gitlab.westsidestreet.net
+     login __token__
+     password <your-gitlab-personal-access-token>
+   ```
+
+2. Install the tool:
+
+   ```bash
+   uv tool install "git+ssh://git@gitlab.westsidestreet.net/kerrys-learning-lab/devsecops/gitlab-api.git@main"
+   ```
+
+3. Upgrade to the latest `main`:
+
+   ```bash
+   uv tool upgrade gitlab-api
+   ```
+
+The `[[tool.uv.index]]` block in `pyproject.toml` plus credentials in
+`~/.netrc` are sufficient — no `--no-sources` or `--index` flags are
+required.
+
+### Developer setup
+
+For someone hacking on `gitlab-api` (and possibly the sibling
+[`command-line-utilities`](https://gitlab.westsidestreet.net/kerrys-learning-lab/libraries/command-line-utilities)
+library):
+
+1. Clone this repo and (optionally) `command-line-utilities` next to each
+   other so the relative path resolves:
+
+   ```
+   ~/dev/kerrys-learning-lab/devsecops/gitlab-api
+   ~/dev/kerrys-learning-lab/libraries/command-line-utilities
+   ```
+
+2. By default, `command-line-utilities` resolves from the GitLab PyPI
+   registry like any other dependency:
+
+   ```bash
+   uv sync
+   uv run pytest
+   ```
+
+3. **(Optional)** For live editing of `command-line-utilities`, activate
+   the `local` dependency group. This swaps `command-line-utilities` for
+   the editable local-path source declared in `[tool.uv.sources]` of
+   `pyproject.toml`:
+
+   ```bash
+   uv sync --group local
+   uv run --group local pytest
+   ```
+
+   Tip: a shell alias (e.g. `alias uvl='uv --group local'`) keeps it
+   ergonomic across many commands.
+
+   Without `--group local`, the source override is inert and the
+   dependency comes from the registry.
+
 ## Design
 
 ### Domain Objects and Child Objects
