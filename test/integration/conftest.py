@@ -6,8 +6,11 @@ The sandbox is created once per session and deleted at teardown.
 
 import json
 import os
+import re
 import subprocess
+import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -19,6 +22,14 @@ SANDBOX_NAMESPACE = "kerrys-learning-lab/claude"
 READONLY_PROJECT = "kerrys-learning-lab/devsecops/gitlab-api"
 GITLAB_URL = os.environ.get("GITLAB_URL", "https://gitlab.westsidestreet.net")
 GITLAB_TOKEN = os.environ.get("GITLAB_TOKEN", "")
+
+# Orphan-sandbox cleanup safety net (see #12).
+# Sandbox projects whose name matches ORPHAN_PROJECT_NAME_RE and whose
+# last_activity_at is older than ORPHAN_PROJECT_AGE_HOURS are deleted at
+# session start. The regex is strict on purpose — a wider match could delete
+# human-created projects in the namespace.
+ORPHAN_PROJECT_AGE_HOURS = 24
+ORPHAN_PROJECT_NAME_RE = re.compile(r"^gl-test-[0-9a-f]{12}$")
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +111,104 @@ def gitlab_api_delete(endpoint):
         pass
 
 
+def _gitlab_api_get_json(endpoint):
+    """GET a GitLab API endpoint and return parsed JSON.
+
+    Raises on HTTP / network errors — callers that need best-effort behavior
+    should wrap the call in their own try/except.
+    """
+    import ssl
+    import urllib.request
+
+    url = f"{GITLAB_URL}/api/v4/{endpoint}"
+    req = urllib.request.Request(url, method="GET")
+    req.add_header("PRIVATE-TOKEN", GITLAB_TOKEN)
+
+    ctx = ssl.create_default_context()
+    with urllib.request.urlopen(req, context=ctx) as resp:
+        return json.loads(resp.read().decode())
+
+
+def _parse_gitlab_timestamp(ts):
+    """Parse a GitLab ISO 8601 timestamp into a timezone-aware datetime.
+
+    GitLab returns timestamps like ``2025-04-25T12:34:56.789Z``. ``fromisoformat``
+    in Python 3.11+ accepts the trailing ``Z``, but we normalize for safety.
+    """
+    if ts.endswith("Z"):
+        ts = ts[:-1] + "+00:00"
+    return datetime.fromisoformat(ts)
+
+
+# ---------------------------------------------------------------------------
+# Orphan-sandbox cleanup safety net
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="session", autouse=True)
+def cleanup_orphan_sandboxes():
+    """Delete stale sandbox projects left by interrupted earlier sessions.
+
+    Runs once per session, before ``sandbox_project`` (which takes this
+    fixture as an explicit dependency). Best-effort: any failure is logged
+    and swallowed so the test session always proceeds.
+
+    A project is considered an orphan if **all** of these hold:
+      * It lives in ``SANDBOX_NAMESPACE``.
+      * Its ``name`` matches ``ORPHAN_PROJECT_NAME_RE`` (strict regex —
+        guards against deleting human-created projects).
+      * Its ``last_activity_at`` is more than ``ORPHAN_PROJECT_AGE_HOURS``
+        old.
+    """
+    try:
+        import urllib.parse
+
+        encoded_group = urllib.parse.quote(SANDBOX_NAMESPACE, safe="")
+        group = _gitlab_api_get_json(f"groups/{encoded_group}")
+        group_id = group["id"]
+
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=ORPHAN_PROJECT_AGE_HOURS)
+
+        # Paginate through projects in the group. 100 per page is GitLab's max.
+        page = 1
+        while True:
+            projects = _gitlab_api_get_json(
+                f"groups/{group_id}/projects?per_page=100&page={page}"
+            )
+            if not projects:
+                break
+            for proj in projects:
+                name = proj.get("name", "")
+                if not ORPHAN_PROJECT_NAME_RE.match(name):
+                    continue
+                last_activity_at = proj.get("last_activity_at")
+                if not last_activity_at:
+                    continue
+                try:
+                    last_activity_dt = _parse_gitlab_timestamp(last_activity_at)
+                except ValueError:
+                    continue
+                if last_activity_dt >= cutoff:
+                    continue
+                path = proj.get("path_with_namespace", name)
+                gitlab_api_delete(f"projects/{proj['id']}")
+                print(
+                    f"[cleanup] deleted orphan sandbox: {path} "
+                    f"(last_activity_at={last_activity_at})",
+                    file=sys.stderr,
+                )
+            if len(projects) < 100:
+                break
+            page += 1
+    except Exception as e:
+        # Cleanup is best-effort — never block the test session.
+        print(
+            f"[cleanup] WARNING: orphan-sandbox cleanup failed: {e!r}",
+            file=sys.stderr,
+        )
+
+    yield
+
+
 # ---------------------------------------------------------------------------
 # Session-scoped sandbox project
 # ---------------------------------------------------------------------------
@@ -111,8 +220,13 @@ def sandbox_project_name():
 
 
 @pytest.fixture(scope="session")
-def sandbox_project(sandbox_project_name):
-    """Create a sandbox project and yield its full path; delete on teardown."""
+def sandbox_project(cleanup_orphan_sandboxes, sandbox_project_name):
+    """Create a sandbox project and yield its full path; delete on teardown.
+
+    Depends on ``cleanup_orphan_sandboxes`` (in addition to its autouse
+    registration) so that the orphan sweep is guaranteed to run before this
+    fixture creates a new project. autouse alone does not pin ordering.
+    """
     # Create
     result = run_gl(
         "projects", "create",
