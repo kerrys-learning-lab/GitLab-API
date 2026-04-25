@@ -6,12 +6,17 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "click>=8.3.1",
+    "command-line-utilities>=0.1.1",
     "humanize>=4.15.0",
     "markdown-it-py>=4.0.0",
     "python-gitlab>=8.1.0",
     "pyyaml>=6.0.3",
     "rich>=14.3.3",
 ]
+
+[[tool.uv.index]]
+name = "westsidestreet"
+url = "https://gitlab.westsidestreet.net/api/v4/projects/49/packages/pypi/simple"
 
 [project.scripts]
 gl = "gitlab_api.cli.main:main"
@@ -47,8 +52,12 @@ addopts = [
     '--cov=gitlab_api',
     '--cov-report=xml:./.build/test-results/coverage.xml',
     '--cov-report=term',
+    '-m', 'not integration',
 ]
 filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+    "integration: marks integration tests that run against the *real* GitLab"
+]
 
 [tool.ruff]
 target-version = "py313"
@@ -58,3 +67,6 @@ line-length = 120
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
 ignore = ["F403", "F405"]
+
+[tool.uv.sources]
+command-line-utilities = { path = "../../libraries/command-line-utilities", editable = true }

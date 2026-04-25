@@ -1,12 +1,13 @@
 import copy
 import datetime
+import enum
 import logging
 import typing
 
 from .base import *
 from .job import *
 from .user import *
-from .utils import *
+import command_line_utilities as clu
 
 LOGGER = logging.getLogger("gitlab-api")
 
@@ -14,7 +15,7 @@ LOGGER = logging.getLogger("gitlab-api")
 class Pipeline(Base):
     DEFAULT_SEARCH_CRITERIA = {
         "order_by": "id",
-        "sort": SortOrder.DESCENDING.value,
+        "sort": clu.SortOrder.DESCENDING.value,
         "get_all": True,
     }
 
@@ -22,11 +23,11 @@ class Pipeline(Base):
         "ID",
         "IID",
         "Status",
-        "User",
         "Ref",
         "Source",
         "Duration",
         "Created at",
+        "User",
     ]
 
     DEFAULT_TABLE_ATTRIBUTES = [
@@ -55,25 +56,14 @@ class Pipeline(Base):
             return self.value
 
     @staticmethod
-    def search(**filter) -> typing.Generator[ProgressUpdate["Pipeline"], None, None]:
+    def search(**filter) -> typing.Generator[clu.ProgressUpdate["Pipeline"], None, None]:
         """Search pipelines across all accessible projects."""
         import gitlab_api.project as proj_module
 
-        # Collect all projects first
-        projects = list(proj_module.Project.search())
 
-        LOGGER.debug(f"Found {len(projects)} projects. Searching pipelines...")
-
-        count = 0
-        for proj_update in projects:
-            project = proj_update.value
-            try:
-                criteria = Pipeline.create_search_filter(**filter)
-                for pipeline_update in project.search_pipelines(**criteria):
-                    count += 1
-                    yield ProgressUpdate(pipeline_update.value, count, count)
-            except Exception:
-                pass
+        for proj_update in proj_module.Project.search():
+            for pipeline_update in proj_update.value.search_pipelines(**filter):
+                yield clu.ProgressUpdate(pipeline_update.value, None, None)
 
     def __init__(self, gl_data, project):
         import gitlab_api as glapi
@@ -186,21 +176,24 @@ class Pipeline(Base):
             self._jobs = sorted(self._jobs, key=lambda job: job.id)
         return self._jobs
 
+    @property
+    def default_table_attributes(self):
+        return Pipeline.DEFAULT_TABLE_ATTRIBUTES
+
     def __str__(self) -> str:
         return self.title
 
-    def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f"{self.project.safe_path}.pipeline-{self.iid}.{format.value}"
-        return self._write(output_path, format)
-
-    def table(self, attributes: list[str] = None, title=None, show_jobs=False, **kwargs) -> rich.table:
-        table = self._create_table(title, attributes or Pipeline.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
+    def to_table(self, attributes: list[str] = None, show_jobs=False, ) -> clu.ObjectTable:
+        table = super().to_table(attributes=attributes)
 
         if show_jobs:
             for j in self.jobs:
-                table.add_row(j.name, j.nested_table())
+                table.add_row(j.name, j.to_table(nested=True))
 
         return table
+
+    def print_table(self, attributes: list[str] = None, show_jobs=False, **kwargs):
+        self.to_table(attributes=attributes, show_jobs=show_jobs, **kwargs).print()
 
     @staticmethod
     def create_search_filter(**filter) -> dict:

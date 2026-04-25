@@ -25,6 +25,10 @@ class MergeRequestNotFoundError(GitlabError):
     """Raised when an expected MergeRequest is not found"""
 
 
+class JobNotFoundError(GitlabError):
+    """Raised when an expected Job is not found"""
+
+
 class PipelineNotFoundError(GitlabError):
     """Raised when an expected Pipeline is not found"""
 

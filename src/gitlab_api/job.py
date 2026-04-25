@@ -1,4 +1,5 @@
 import datetime
+import enum
 
 from .base import *
 
@@ -33,14 +34,24 @@ class Job(Base):
         super().__init__(gl_data)
         self.pipeline: "glapi.Pipeline" = pipeline
         self._duration: datetime.timedelta = None
+        self._trace: list[str] = None
 
     @property
     def id(self) -> int:
         return int(self.gl_data.id)
 
     @property
+    def iid(self) -> int:
+        # Jobs don't have an IID, so we'll just make it a synonym for ID
+        return self.id
+
+    @property
     def name(self) -> str:
         return self.gl_data.name
+
+    @property
+    def title(self) -> str:
+        return self.name
 
     @property
     def stage(self) -> str:
@@ -57,12 +68,14 @@ class Job(Base):
             self._duration = datetime.timedelta(seconds=seconds) if seconds is not None else seconds
         return self._duration
 
-    def table(self, attributes: list[str] = None, **kwargs) -> rich.table:
-        table = self._create_table(
-            f"Job {self.id} for Pipeline '{self.pipeline.iid}'", attributes or Job.DEFAULT_TABLE_ATTRIBUTES, **kwargs
-        )
+    @property
+    def default_table_attributes(self):
+        return Job.DEFAULT_TABLE_ATTRIBUTES
 
-        return table
-
-    def nested_table(self, attributes: list[str] = None, **kwargs) -> rich.table:
-        return self._nested_table(attributes or Job.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
+    @property
+    def trace(self) -> list[str]:
+        if self._trace is None:
+            data: bytes = self.gl_data.trace()
+            data = data.decode('utf-8', errors='replace') if isinstance(data, bytes) else data
+            self._trace = data.splitlines()
+        return self._trace

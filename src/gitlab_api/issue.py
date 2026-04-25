@@ -13,7 +13,7 @@ from .exceptions import *
 from .merge_request import *
 from .note import *
 from .user import *
-from .utils import *
+import command_line_utilities as clu
 
 LOGGER = logging.getLogger("gitlab-api")
 
@@ -34,7 +34,7 @@ class MrStatus:
 class Issue(Base):
     DEFAULT_SEARCH_CRITERIA = {
         "order_by": "created_at",
-        "sort": SortOrder.DESCENDING.value,
+        "sort": clu.SortOrder.DESCENDING.value,
     }
 
     DEFAULT_TABLE_ATTRIBUTES = [
@@ -48,7 +48,14 @@ class Issue(Base):
         "Updated at",
     ]
 
-    DEFAULT_TABLE_COLUMNS = ["IID", "Project", "Title", "State", "Assignee", "Created at", "Updated at"]
+    DEFAULT_TABLE_COLUMNS = [
+        "IID",
+        "Project",
+        "Title",
+        "State",
+        "Assignee",
+        "Created at",
+        "Updated at"]
 
     class State(str, enum.Enum):
         OPENED = "opened"
@@ -60,7 +67,7 @@ class Issue(Base):
         CLOSE = "close"
 
     @staticmethod
-    def search(**filter) -> typing.Generator[ProgressUpdate["Issue"], None, None]:
+    def search(**filter) -> typing.Generator[clu.ProgressUpdate["Issue"], None, None]:
         import gitlab_api.project
 
         issues = Client.connection.issues.list(**filter)
@@ -74,7 +81,7 @@ class Issue(Base):
 
                 issue = project.get_issue(issue.iid)
 
-                yield ProgressUpdate(issue, i, len(issues))
+                yield clu.ProgressUpdate(issue, i, len(issues))
             except InvalidGitlabProjectError:
                 pass
 
@@ -134,6 +141,14 @@ class Issue(Base):
             self._labels = sorted(getattr(self.gl_data, "labels", []))
         return self._labels
 
+    @property
+    def filestem(self) -> str:
+        return f"{self.project.safe_path}/{super().filestem}"
+
+    @property
+    def default_table_attributes(self):
+        return Issue.DEFAULT_TABLE_ATTRIBUTES
+
     def scoped_label(self, scope: str) -> str:
         scope = f"{scope}::"
         for label in self.gl_data.labels:
@@ -184,26 +199,24 @@ class Issue(Base):
 
         return self._mrs
 
-    def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f"{self.project.safe_path}.issue-{self.iid}.{format.value}"
-        return self._write(output_path, format)
-
     def create_comment(self, comment: str):
         gl_note = self.gl_data.notes.create({"body": comment})
-        LOGGER.info(f"Posted comment on {self}[{gl_note.id}]")
         return Note(gl_note, self)
 
     def edit(self) -> "Editor":
         return Issue.Editor(self)
 
-    def table(self, attributes: list[str] = None, title=None, show_notes=False, **kwargs) -> rich.table:
-        table = self._create_table(title, attributes or Issue.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
+    def to_table(self, attributes: list[str] = None, show_notes=False, **kwargs) -> clu.ObjectTable:
+        table = super().to_table(attributes=attributes, **kwargs)
 
         if show_notes:
             for n in self.notes:
-                table.add_row(n.title, to_string(n.body))
+                table.add_row(n.title, clu.to_string(n.body))
 
         return table
+
+    def print_table(self, attributes: list[str] = None, show_notes=False, **kwargs):
+        self.to_table(attributes=attributes, show_notes=show_notes, **kwargs).print()
 
     def __str__(self) -> str:
         return f"{self.project.path}#{self.iid}"

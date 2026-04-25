@@ -1,4 +1,6 @@
+import command_line_utilities as clu
 import datetime
+import enum
 import logging
 import typing
 
@@ -7,7 +9,6 @@ from .client import *
 from .discussion import *
 from .exceptions import *
 from .user import *
-from .utils import *
 
 LOGGER = logging.getLogger("gitlab-api")
 
@@ -15,7 +16,7 @@ LOGGER = logging.getLogger("gitlab-api")
 class MergeRequest(Base):
     DEFAULT_SEARCH_CRITERIA = {
         "order_by": "updated_at",
-        "sort": SortOrder.DESCENDING.value,
+        "sort": clu.SortOrder.DESCENDING.value,
     }
 
     DEFAULT_TABLE_ATTRIBUTES = [
@@ -50,7 +51,7 @@ class MergeRequest(Base):
         ALL = "all"
 
     @staticmethod
-    def search(**filter) -> typing.Generator[ProgressUpdate["MergeRequest"], None, None]:
+    def search(**filter) -> typing.Generator[clu.ProgressUpdate["MergeRequest"], None, None]:
         import gitlab_api.project
 
         search_results = Client.connection.mergerequests.list(**filter)
@@ -60,7 +61,7 @@ class MergeRequest(Base):
             try:
                 project = gitlab_api.project.Project.get(mr_gl_data.project_id)
                 mr = project.get_mr(mr_gl_data.iid)
-                yield ProgressUpdate(mr, i, len(search_results))
+                yield clu.ProgressUpdate(mr, i, len(search_results))
             except InvalidGitlabProjectError:
                 pass
 
@@ -232,6 +233,10 @@ class MergeRequest(Base):
         if len(self.notes) > 0:
             return self.notes[-1]
 
+    @property
+    def default_table_attributes(self):
+        return MergeRequest.DEFAULT_TABLE_ATTRIBUTES
+
     def merge(self, auto_merge=True, remove_source_branch=True, squash=True, **kwargs):
         self.gl_data.merge(
             auto_merge=auto_merge, should_remove_source_branch=remove_source_branch, squash=squash, **kwargs
@@ -245,16 +250,12 @@ class MergeRequest(Base):
     def __str__(self) -> str:
         return f"{self.project.path}!{self.iid}"
 
-    def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f"{self.project.safe_path}.mr-{self.iid}.{format.value}"
-        return self._write(output_path, format)
-
-    def table(self, attributes: list[str] = None, title=None, show_notes=False, **kwargs) -> rich.table:
-        table = self._create_table(title, attributes or MergeRequest.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
+    def to_table(self, attributes: list[str] = None, show_notes=False) -> clu.ObjectTable:
+        table = super().to_table(attributes=attributes)
 
         if show_notes:
             for n in self.notes:
-                table.add_row(n.title, to_string(n.body))
+                table.add_row(n.title, clu.to_string(n.body))
 
         return table
 

@@ -1,12 +1,11 @@
 import datetime
 from unittest.mock import MagicMock, PropertyMock, patch
-
+import gitlab.exceptions
 import pytest
 
 from gitlab_api.pipeline import Pipeline
-from gitlab_api.utils import SortOrder
 from test.conftest import make_gl_job, make_gl_pipeline, make_gl_project, make_gl_user
-
+import command_line_utilities as clu
 
 @pytest.fixture
 def mock_client():
@@ -106,7 +105,7 @@ class TestCreateSearchFilter:
     def test_defaults(self):
         result = Pipeline.create_search_filter()
         assert result["order_by"] == "id"
-        assert result["sort"] == SortOrder.DESCENDING.value
+        assert result["sort"] == clu.SortOrder.DESCENDING.value
         assert result["get_all"] is True
 
     def test_status_enum_conversion(self):
@@ -121,8 +120,6 @@ class TestCreateSearchFilter:
 
 class TestSearch:
     def test_search_aggregates_across_projects(self, mock_client):
-        from gitlab_api.utils import ProgressUpdate
-
         # Set up two projects
         gl_proj1 = make_gl_project(id=1, path_with_namespace="group/proj1")
         gl_proj2 = make_gl_project(id=2, path_with_namespace="group/proj2")
@@ -142,7 +139,7 @@ class TestSearch:
 
         results = list(Pipeline.search())
         assert len(results) == 2
-        assert all(isinstance(r, ProgressUpdate) for r in results)
+        assert all(isinstance(r, clu.ProgressUpdate) for r in results)
         pipeline_ids = {r.value.id for r in results}
         assert pipeline_ids == {10, 20}
 
@@ -157,7 +154,7 @@ class TestSearch:
         gl_p1 = make_gl_pipeline(id=10, iid=1)
         gl_proj1.pipelines.list.return_value = [gl_p1]
         gl_proj1.pipelines.get.return_value = gl_p1
-        gl_proj2.pipelines.list.side_effect = Exception("API error")
+        gl_proj2.pipelines.list.side_effect = gitlab.exceptions.GitlabError("API error")
 
         gl_user = make_gl_user(username="testuser")
         mock_client.users.list.return_value = [gl_user]
