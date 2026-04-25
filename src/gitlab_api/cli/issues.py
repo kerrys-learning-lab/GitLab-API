@@ -1,17 +1,12 @@
+import click
+import command_line_utilities as clu
 import copy
 import logging
 import pathlib
 import sys
-
-import click
-import rich
-
 import gitlab_api as glapi
 
-from .utils import *
-
 LOGGER = logging.getLogger("gitlab-api.cli")
-
 
 @click.group()
 def issues():
@@ -20,194 +15,147 @@ def issues():
 
 
 @issues.command("ls")
-@click.option(
-    "--project", default=None, help="Project ID or path (e.g. group/project). Omit for cross-project listing."
-)
-@click.option(
-    "--state",
-    default=glapi.Issue.State.OPENED.value,
-    type=click.Choice(m.value for m in glapi.Issue.State),
-    show_default=True,
-    help="Filter by issue state.",
-)
-@click.option("--assignee", "assignee_username", default=None, help="Filter by assignee username.")
-@click.option("--label", "labels", multiple=True, help="Filter by label (repeatable).")
-@click.option("--limit", default=50, show_default=True, help="Maximum number of issues to return.")
-@click.option(
-    "--format",
-    "format",
-    type=click.Choice(m.value for m in glapi.OutputFormat),
-    help="Output formatted to the given directory, one file for each Issue.",
-)
-@click.option(
-    "--output-dir",
-    type=pathlib.Path,
-    default=None,
-    help="Directory for file output. Required with --format to write files; omit to print to stdout.",
-)
-@click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. iid,title,labels).")
-@click.option(
-    "--exclude-project",
-    "exclude_projects",
-    multiple=True,
-    help="Exclude issues from this project (repeatable). Supports suffix matching.",
-)
-def issues_ls(project, state, assignee_username, labels, limit, format, output_dir, columns, exclude_projects):
+@glapi.click.project_filter
+@glapi.click.issue_state_filter
+@glapi.click.assignee_option
+@glapi.click.label_filter
+@glapi.click.all_option
+@glapi.click.columns_option
+@glapi.click.exclude_projects
+@clu.click.output_format_option
+@clu.click.output_dir_option
+@glapi.click.limit_option()
+def issues_ls(project: glapi.Project,
+              state: glapi.Issue.State,
+              assignee: glapi.User,
+              labels: list[str],
+              limit: int,
+              all: bool,
+              output_format: clu.OutputFormat,
+              output_dir: pathlib.Path,
+              columns: list[str],
+              exclude_projects: clu.Filter):
     """List issues for a project, or globally if --project is omitted."""
-    global_query = project is None
 
     kwargs = copy.deepcopy(glapi.Issue.DEFAULT_SEARCH_CRITERIA)
     if state != "all":
         kwargs["state"] = state
     if labels:
-        kwargs["labels"] = list(labels)
-    if assignee_username:
-        kwargs["assignee_id"] = glapi.User.get(assignee_username).id
-    if global_query:
+        kwargs["labels"] = labels
+    if assignee:
+        kwargs["assignee_id"] = assignee.id
+    if not project:
         kwargs["scope"] = "all"
 
-    if global_query:
-        func = glapi.Issue.search
+    if all:
+        kwargs['get_all'] = True
     else:
-        proj = glapi.Project.get(project)
-        func = proj.search_issues
+        kwargs['per_page'] = limit
+        kwargs['get_all'] = False
 
-    issue_list = rich_generator_progress("Retrieving issues", func, per_page=limit, get_all=True, **kwargs)
+    func = project.search_issues if project else glapi.Issue.search
 
-    issue_list = filter_by_exclude_project(issue_list, exclude_projects)
+    columns = columns or copy.deepcopy(glapi.Issue.DEFAULT_TABLE_COLUMNS)
+    if project and 'Project' in columns:
+        columns.remove("Project")
 
-    if not issue_list:
-        state_label = "open" if state == "opened" else state
-        click.echo(f"No {state_label} issues found.")
-    elif format and output_dir is not None:
-        [issue.write(output_dir, glapi.OutputFormat(format)) for issue in issue_list]
-        click.echo(f"Wrote {len(issue_list)} Issues to {output_dir}", err=True)
-        return
-    elif format:
-        dump_to_stdout(issue_list, glapi.OutputFormat(format))
-        return
-    else:
-        if columns:
-            table_columns = parse_columns(columns, glapi.Issue.DEFAULT_TABLE_COLUMNS)
-        else:
-            table_columns = copy.deepcopy(glapi.Issue.DEFAULT_TABLE_COLUMNS)
-            if not global_query:
-                table_columns.remove("Project")
-        glapi.Issue.print_table("GitLab Issues", table_columns, issue_list)
+    output_formatter = clu.OutputFormatter.create(title="GitLab Issues",
+                                                  format=output_format,
+                                                  columns=columns,
+                                                  filter=exclude_projects,
+                                                  root=output_dir,
+                                                  filestem_cb=lambda issue: issue.filestem)
+
+    with output_formatter:
+        with clu.Progress("Retrieving issues", func, show_each=True) as progress:
+            for issue in progress.invoke(**kwargs):
+                output_formatter.append(issue)
+
+    if not output_formatter.values:
+        click.echo("No matching issues found.")
 
 
 @issues.command("get")
-@click.option(
-    "--format",
-    "format",
-    type=click.Choice(m.value for m in glapi.OutputFormat),
-    help="Output formatted to the given directory, one file for each Issue.",
-)
+@clu.click.output_format_option
+@clu.click.output_dir_option
 @click.option("--show-notes", is_flag=True, help="Show Issue notes")
-@click.argument("project", required=True)
-@click.argument("iid", required=True, type=int)
-def issues_get(project, iid, format, show_notes):
+@glapi.click.project_argument
+@glapi.click.issue_argument
+def issues_get(project: glapi.Project,
+               issue: glapi.Issue,
+               output_format: clu.OutputFormat,
+               output_dir: pathlib.Path,
+               show_notes: bool):
     """Show full detail for a single issue."""
 
-    try:
-        proj = glapi.Project.get(project)
-        issue = proj.get_issue(iid)
-
-        if format:
-            issue.dump(glapi.OutputFormat(format))
-        else:
-            console = rich.console.Console(stderr=True)
-            table = issue.table(show_notes=show_notes, show_lines=True)
-            console.print(table)
-    except glapi.ProjectNotFoundError:
-        click.echo(f"Error: Project not found: '{project}'.", err=True)
-        sys.exit(1)
-    except glapi.PipelineNotFoundError:
-        click.echo(f"Error: pipeline #{iid} not found in project '{project}'.", err=True)
-        sys.exit(1)
+    if output_format == clu.OutputFormat.TABLE:
+        issue.print_table(show_notes=show_notes)
+    elif output_dir:
+        result = issue.write(output_format, output_dir / project.safe_path)
+        click.echo(f'Wrote Issue {issue.iid} to {result}')
+    else:
+        issue.stream(output_format)
 
 
 @issues.command("create")
 @click.option("--description", default=None, help="Issue description. Use '--' to read from stdin.")
-@click.option("--assignee", "assignee_username", default=None, help="Username to assign the issue to.")
+@glapi.click.assignee_option
 @click.option("--label", "labels", multiple=True, help="Label to add (repeatable).")
-@click.argument("project", required=True)
+@glapi.click.project_argument
 @click.argument("title", required=True)
-def issues_create(project, title, description, assignee_username, labels):
+def issues_create(project: glapi.Project, title, description, assignee: glapi.User, labels):
     """Create a new issue."""
-    try:
-        proj = glapi.Project.get(project)
-        assignee = glapi.User.get(assignee_username) if assignee_username else None
-        description = glapi.read_stdin(description, "Provide a description")
 
-        proj.create_issue(title, description=description, assignee=assignee, labels=list(labels) if labels else None)
-    except glapi.ProjectNotFoundError:
-        LOGGER.error(f"Project '{project}' not found.")
-    except glapi.UserNotFoundError:
-        LOGGER.error(f"Assignee '{assignee_username}' not found")
+    description = clu.click.read_stdin(description, "Provide a description")
+
+    project.create_issue(title,
+                         description=description,
+                         assignee=assignee,
+                         labels=list(labels) if labels else None)
 
 
 @issues.command("edit")
 @click.option("--title", default=None, help="New title.")
 @click.option("--description", default=None, help="New description. Use '--' to read from stdin.")
 @click.option("--state", default=None, type=click.Choice(m.value for m in glapi.Issue.StateEvent), help="New state.")
-@click.option("--assignee", "assignee_username", default=None, help="New assignee username.")
-@click.option(
-    "--label",
-    "labels",
-    metavar="[+][-]LABEL",
-    multiple=True,
-    help="Label to add or remove (repeatable).  Use '--label -LABEL' to remove (--label +LABEL is a synonym for add)",
-)
-@click.argument("project", required=True)
-@click.argument("iid", required=True, type=int)
-def issues_edit(project, iid, title, description, state, assignee_username, labels):
+@glapi.click.assignee_option
+@glapi.click.label_filter
+@glapi.click.project_argument
+@glapi.click.issue_argument
+def issues_edit(project: glapi.Project,
+                issue: glapi.Issue,
+                title: str,
+                description: str,
+                state: glapi.Issue.State,
+                assignee: glapi.User,
+                labels: list[str]):
     """Edit an existing issue. Only provided fields are updated."""
+    with issue.edit() as editor:
+        editor.title = title
+        editor.description = clu.click.read_stdin(description, "Provide a description")
+        editor.state = state
+        editor.assignee = assignee
 
-    try:
-        proj = glapi.Project.get(project)
-        issue = proj.get_issue(iid)
+        for lbl in labels:
+            lbl_prefix = lbl[0]
+            action_func = editor.labels.remove if lbl_prefix == "-" else editor.labels.add
+            lbl = lbl[1:] if (lbl_prefix in ("+", "-")) else lbl
 
-        with issue.edit() as editor:
-            editor.title = title
-            editor.description = glapi.read_stdin(description, "Provide a description")
-            editor.state = state
-            editor.assignee = glapi.User.get(assignee_username) if assignee_username else None
-
-            for lbl in labels:
-                lbl_prefix = lbl[0]
-                action_func = editor.labels.remove if lbl_prefix == "-" else editor.labels.add
-                lbl = lbl[1:] if (lbl_prefix in ("+", "-")) else lbl
-
-                try:
-                    action_func(lbl)
-                except KeyError:
-                    LOGGER.warning(f"Cannot remove label '{lbl}' from Issue #{iid} (not found)")
-
-    except glapi.ProjectNotFoundError:
-        LOGGER.error(f"Project '{project}' not found.")
-    except glapi.IssueNotFoundError:
-        LOGGER.error(f"Issue #{iid} not found in project '{project}'")
-        sys.exit(1)
+            try:
+                action_func(lbl)
+            except KeyError:
+                LOGGER.warning(f"Cannot remove label '{lbl}' from Issue #{issue.iid} (not found)")
 
 
 @issues.command("comment")
-@click.argument("project", required=True)
-@click.argument("iid", required=True, type=int)
+@glapi.click.project_argument
+@glapi.click.issue_argument
 @click.argument("message", required=True)
-def issues_comment(project, iid, message):
-    """Post a comment on an issue.  Use '--' to read MESSAGE from stdin."""
+def issues_comment(project: glapi.Project,
+                   issue: glapi.Issue,
+                   message: str):
+    """Post a comment on an issue.  Use '-- --' to read MESSAGE from stdin."""
 
-    try:
-        proj = glapi.Project.get(project)
-        issue = proj.issues.get(iid)
-
-        body = glapi.read_stdin(message, "Provide a message")
-        note = issue.notes.create({"body": body})
-        click.echo(f"Posted comment #{note.id} on issue #{iid}.")
-
-    except glapi.ProjectNotFoundError:
-        LOGGER.error(f"Project '{project}' not found.")
-    except glapi.IssueNotFoundError:
-        LOGGER.error(f"Issue #{iid} not found in project '{project}'")
-        sys.exit(1)
+    message = clu.click.read_stdin(message, "Provide a message")
+    note = issue.create_comment(message)
+    click.echo(f"Posted comment #{note.id} on issue #{issue.iid}.")

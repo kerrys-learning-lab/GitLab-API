@@ -1,13 +1,12 @@
 import datetime
 import logging
 import typing
-
+import command_line_utilities as clu
 import gitlab
 
 from .base import *
 from .client import *
 from .exceptions import *
-from .utils import *
 
 LOGGER = logging.getLogger("gitlab-api")
 
@@ -22,14 +21,21 @@ class User(Base):
         "Email",
     ]
 
+    DEFAULT_TABLE_ATTRIBUTES = [
+        'ID',
+        'Name',
+        'Username',
+        'Email',
+    ]
+
     @staticmethod
-    def search(**kwargs) -> typing.Generator[ProgressUpdate["User"], None, None]:
+    def search(**kwargs) -> typing.Generator[clu.ProgressUpdate["User"], None, None]:
         search_results = Client.connection.users.list(get_all=True, **kwargs)
         LOGGER.debug(f"Found {len(search_results)} users. Fetching...")
 
         for i, user_gl_data in enumerate(search_results, 1):
             user = User.get(user_gl_data.id)
-            yield ProgressUpdate(user, i, len(search_results))
+            yield clu.ProgressUpdate(user, i, len(search_results))
 
     @staticmethod
     def get(user_id_or_name: int | str) -> "User":
@@ -68,6 +74,10 @@ class User(Base):
         return "<place-holder>" if "placeholder" in self.gl_data.username else self.gl_data.username
 
     @property
+    def title(self) -> str:
+        return self.username
+
+    @property
     def name(self) -> str:
         return self.gl_data.name
 
@@ -100,9 +110,9 @@ class User(Base):
             self._last_signin = self._extract_date(self.gl_data.last_sign_in_at)
         return self._last_signin
 
-    def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f"{self.username}.{format.value}"
-        return self._write(output_path, format)
+    @property
+    def default_table_attributes(self) -> list[str]:
+        return User.DEFAULT_TABLE_ATTRIBUTES
 
     def __str__(self) -> str:
         return self.username

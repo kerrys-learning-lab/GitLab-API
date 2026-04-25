@@ -1,6 +1,5 @@
 from unittest.mock import MagicMock
-
-from gitlab_api.cli.utils import filter_by_exclude_project
+import gitlab_api as glapi
 
 
 def _make_item(project_path):
@@ -13,7 +12,8 @@ def _make_item(project_path):
 class TestFilterByExcludeProject:
     def test_empty_exclude_returns_all(self):
         items = [_make_item("group/project-a"), _make_item("group/project-b")]
-        result = filter_by_exclude_project(items, ())
+        filter = glapi.cli.ProjectExclusionFilter([])
+        result = [i for i in items if filter.accept(i)]
         assert len(result) == 2
 
     def test_exact_match_excludes(self):
@@ -21,7 +21,8 @@ class TestFilterByExcludeProject:
             _make_item("group/subgroup/project-a"),
             _make_item("group/subgroup/project-b"),
         ]
-        result = filter_by_exclude_project(items, ("group/subgroup/project-a",))
+        filter = glapi.cli.ProjectExclusionFilter(("group/subgroup/project-a",))
+        result = [i for i in items if filter.accept(i)]
         assert len(result) == 1
         assert result[0].project.path == "group/subgroup/project-b"
 
@@ -30,7 +31,8 @@ class TestFilterByExcludeProject:
             _make_item("kerrys-learning-lab/claude/claude-test-project"),
             _make_item("kerrys-learning-lab/devsecops/gitlab-api"),
         ]
-        result = filter_by_exclude_project(items, ("claude-test-project",))
+        filter = glapi.cli.ProjectExclusionFilter(("claude-test-project",))
+        result = [i for i in items if filter.accept(i)]
         assert len(result) == 1
         assert result[0].project.path == "kerrys-learning-lab/devsecops/gitlab-api"
 
@@ -40,22 +42,26 @@ class TestFilterByExcludeProject:
             _make_item("group/project-b"),
             _make_item("group/project-c"),
         ]
-        result = filter_by_exclude_project(items, ("project-a", "project-c"))
+        filter = glapi.cli.ProjectExclusionFilter(("project-a", "project-c"))
+        result = [i for i in items if filter.accept(i)]
         assert len(result) == 1
         assert result[0].project.path == "group/project-b"
 
     def test_no_match_returns_all(self):
         items = [_make_item("group/project-a"), _make_item("group/project-b")]
-        result = filter_by_exclude_project(items, ("nonexistent",))
+        filter = glapi.cli.ProjectExclusionFilter(("nonexistent",))
+        result = [i for i in items if filter.accept(i)]
         assert len(result) == 2
 
     def test_partial_name_does_not_match(self):
         """Suffix matching requires the pattern after a '/' boundary."""
         items = [_make_item("group/my-project")]
-        result = filter_by_exclude_project(items, ("project",))
+        filter = glapi.cli.ProjectExclusionFilter(("project",))
+        result = [i for i in items if filter.accept(i)]
         assert len(result) == 1
 
     def test_all_excluded(self):
         items = [_make_item("group/project-a")]
-        result = filter_by_exclude_project(items, ("project-a",))
+        filter = glapi.cli.ProjectExclusionFilter(("project-a",))
+        result = [i for i in items if filter.accept(i)]
         assert len(result) == 0

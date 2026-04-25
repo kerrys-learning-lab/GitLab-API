@@ -1,3 +1,4 @@
+import command_line_utilities as clu
 import copy
 import pathlib
 import sys
@@ -5,8 +6,6 @@ import sys
 import click
 
 import gitlab_api as glapi
-
-from .utils import *
 
 
 @click.group()
@@ -16,103 +15,89 @@ def pipelines():
 
 
 @pipelines.command("ls")
-@click.option(
-    "--project", default=None, help="Project ID or path (e.g. group/project). Omit for cross-project listing."
-)
-@click.option("--ref", default=None, help="Filter by branch or tag name.")
-@click.option(
-    "--status",
-    default=None,
-    type=click.Choice(m.value for m in glapi.Pipeline.Status),
-    help="Filter by pipeline status.",
-)
-@click.option("--limit", default=20, show_default=True, help="Maximum number of pipelines to return.")
-@click.option(
-    "--format",
-    "format",
-    type=click.Choice(m.value for m in glapi.OutputFormat),
-    help="Output formatted to the given directory, one file for each Issue.",
-)
-@click.option(
-    "--output-dir",
-    type=pathlib.Path,
-    default=None,
-    help="Directory for file output. Required with --format to write files; omit to print to stdout.",
-)
-@click.option("--columns", default=None, help="Comma-separated list of columns to display (e.g. id,status,ref).")
-@click.option(
-    "--exclude-project",
-    "exclude_projects",
-    multiple=True,
-    help="Exclude pipelines from this project (repeatable). Supports suffix matching.",
-)
-def pipelines_ls(project, ref, status, limit, format, output_dir, columns, exclude_projects):
+@glapi.click.project_filter
+@glapi.click.ref_filter
+@glapi.click.pipeline_status_filter
+@glapi.click.all_option
+@clu.click.output_format_option
+@clu.click.output_dir_option
+@glapi.click.columns_option
+@glapi.click.exclude_projects
+@glapi.click.limit_option(default=10)
+def pipelines_ls(project: glapi.Project,
+                 ref: str,
+                 status: glapi.Pipeline.Status,
+                 limit: int,
+                 all: bool,
+                 output_format: clu.OutputFormat,
+                 output_dir: pathlib.Path,
+                 columns: list[str],
+                 exclude_projects: clu.Filter):
     """List recent pipelines for a project, or globally if --project is omitted."""
-    global_query = project is None
+    kwargs = copy.deepcopy(glapi.Pipeline.DEFAULT_SEARCH_CRITERIA)
 
-    if global_query:
-        func = glapi.Pipeline.search
-        pipeline_list = rich_generator_progress(
-            "Retrieving pipelines", func, per_page=limit, ref=ref, status=status, get_all=False
-        )
+    if all:
+        kwargs['get_all'] = True
     else:
-        proj = glapi.Project.get(project)
-        pipeline_list = rich_generator_progress(
-            "Retrieving pipelines", proj.search_pipelines, per_page=limit, ref=ref, status=status, get_all=False
-        )
+        kwargs['per_page'] = limit
+        kwargs['get_all'] = False
 
-    pipeline_list = filter_by_exclude_project(pipeline_list, exclude_projects)
+    if ref:
+        kwargs['ref']=ref
+    if status:
+        kwargs['status']=status
 
-    if not pipeline_list:
-        click.echo("No pipelines found.")
-        return
+    if not project:
+        # Retrieving Pipelines is a two-step process:
+        #   1 - Retrieving Projects
+        #   2 - Retrieving Pipelines
+        #
+        # The Pipeline API will do both, but it doesn't show intermediate
+        # progress.. so, we cheat by retrieving the relevant Projects (and
+        # display progress), then hand it off to the Pipeline class
+        with clu.Progress('Retrieving projects', glapi.Project.search) as progress1:
+            for _ in progress1.invoke():
+                pass
 
-    if format and output_dir is not None:
-        [pipeline.write(output_dir, glapi.OutputFormat(format)) for pipeline in pipeline_list]
-        click.echo(f"Wrote {len(pipeline_list)} Pipelines to {output_dir}", err=True)
-        return
-    elif format:
-        dump_to_stdout(pipeline_list, glapi.OutputFormat(format))
-        return
+    func = project.search_pipelines if project else glapi.Pipeline.search
 
-    if columns:
-        table_columns = parse_columns(columns, glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
-    else:
-        table_columns = copy.deepcopy(glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
-        if not global_query:
-            # Remove Project column for single-project queries if present
-            if "Project" in table_columns:
-                table_columns.remove("Project")
+    output_formatter = clu.OutputFormatter.create(title='GitLab Pipelines',
+                                                  format=output_format,
+                                                  columns=columns or glapi.Pipeline.DEFAULT_TABLE_COLUMNS,
+                                                  filter=exclude_projects,
+                                                  root=output_dir,
+                                                  filestem_cb=lambda p: p.filestem)
 
-    title = "GitLab Pipelines" if global_query else f"Pipelines for Project '{proj.name}'"
-    glapi.Pipeline.print_table(title, table_columns, pipeline_list)
+    columns = columns or copy.deepcopy(glapi.Pipeline.DEFAULT_TABLE_COLUMNS)
+    if project and 'Project' in columns:
+        columns.remove("Project")
+
+    with output_formatter:
+        with clu.Progress("Retrieving pipelines", func, show_each=True) as progress2:
+            for pipeline in progress2.invoke(**kwargs):
+                output_formatter.append(pipeline)
+
+    if not output_formatter.values:
+        click.echo("No matching pipelines found.")
 
 
 @pipelines.command("get")
-@click.option(
-    "--format",
-    "format",
-    type=click.Choice(m.value for m in glapi.OutputFormat),
-    help="Output formatted to the given directory, one file for each Issue.",
-)
+@clu.click.output_format_option
+@clu.click.output_dir_option
 @click.option("--show-jobs", is_flag=True, help="Show Pipeline jobs")
-@click.argument("project", required=True)
-@click.argument("iid", type=int, required=True)
-def pipelines_get(project, iid, format, show_jobs):
+@glapi.click.project_argument
+@glapi.click.pipeline_argument
+def pipelines_get(project: glapi.Project,
+                  pipeline: glapi.Pipeline,
+                  output_format: clu.OutputFormat,
+                  output_dir: pathlib.Path,
+                  show_jobs: bool):
     """Show full detail for a single pipeline, optionally including jobs."""
-    try:
-        proj = glapi.Project.get(project)
-        pipeline = proj.get_pipeline(iid)
 
-        if format:
-            pipeline.dump(glapi.OutputFormat(format))
-        else:
-            console = rich.console.Console(stderr=True)
-            table = pipeline.table(show_jobs=show_jobs, show_lines=True)
-            console.print(table)
-    except glapi.ProjectNotFoundError:
-        click.echo(f"Error: Project not found: '{project}'.", err=True)
-        sys.exit(1)
-    except glapi.PipelineNotFoundError:
-        click.echo(f"Error: pipeline #{iid} not found in project '{project}'.", err=True)
-        sys.exit(1)
+    if output_format == clu.OutputFormat.TABLE:
+        pipeline.print_table(show_jobs=show_jobs)
+    elif output_dir:
+        result = pipeline.write(output_format, output_dir / project.safe_path)
+        click.echo(f'Wrote Pipeline {pipeline.iid} to {result}')
+    else:
+        pipeline.stream(output_format)

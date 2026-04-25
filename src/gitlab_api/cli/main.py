@@ -2,8 +2,10 @@ import logging
 
 import click
 import rich
+import rich.console
 import rich.logging
 
+from .groups import groups
 from .issues import issues
 from .jobs import jobs
 from .mrs import mrs
@@ -45,3 +47,4 @@ main.add_command(issues)
 main.add_command(mrs)
 main.add_command(pipelines)
 main.add_command(jobs)
+main.add_command(groups)

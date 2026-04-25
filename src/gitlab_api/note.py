@@ -61,8 +61,6 @@ class Note(Base):
     def title(self) -> str:
         return f"{self.author.username} - {self.created_at}"
 
-    def table(self, attributes: list[str] = None, title=None, **kwargs) -> rich.table:
-        return self._create_table(title, attributes or Note.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
-
-    def nested_table(self, attributes: list[str] = None, **kwargs) -> rich.table:
-        return self._nested_table(attributes or Note.DEFAULT_TABLE_ATTRIBUTES, **kwargs)
+    @property
+    def default_table_attributes(self):
+        return Note.DEFAULT_TABLE_ATTRIBUTES

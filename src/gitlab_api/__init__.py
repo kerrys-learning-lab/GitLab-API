@@ -6,3 +6,4 @@ from .merge_request import *
 from .pipeline import *
 from .project import *
 from .user import *
+from .cli import click_utils as click

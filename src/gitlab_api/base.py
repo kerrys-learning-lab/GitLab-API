@@ -1,27 +1,23 @@
+import abc
 import datetime
 import logging
 import pathlib
 import sys
+import typing
 import zoneinfo
 
-import rich.box
 import rich.markdown
-import rich.table
 
-from .utils import *
+import command_line_utilities as clu
 
 LOGGER = logging.getLogger("gitlab-api")
 
 
-class Base:
-    DEFAULT_NESTED_TABLE_KWARGS = {
-        "show_header": False,
-        "box": rich.box.SIMPLE,
-    }
+class Base(abc.ABC):
 
     FIELD_TRANSFORMATIONS = {
         "md": rich.markdown.Markdown,
-        "str": to_string,
+        "str": clu.to_string,
     }
 
     def __init__(self, gl_data):
@@ -49,48 +45,34 @@ class Base:
         dt = dt.astimezone(zoneinfo.ZoneInfo("America/Denver"))
         return dt
 
-    def dump(self, format: OutputFormat, file=sys.stderr):
-        print(format.to_string(self.gl_data.asdict()), file=file)
-
-    def _write(self, path: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        with open(path, "w") as fd:
-            self.dump(format, file=fd)
-        return path
-
-    def _create_table(self, title, attributes: list[str], **kwargs) -> rich.table:
-        # Allow title=False to disable the title, but title=None uses default
-        title = None if title is False else (title or self.title)
-        table = rich.table.Table("Attribute", "Value", title=title, **kwargs)
-        return self._add_to_table(table, attributes)
-
-    def _nested_table(self, attributes, **kwargs) -> rich.table:
-        kwargs = Base.DEFAULT_NESTED_TABLE_KWARGS | kwargs
-        return self._create_table(False, attributes, **kwargs)
-
-    def _add_to_table(self, table: rich.table, attributes: list[str], prefix: str = None) -> rich.table:
-        for attr in attributes:
-            attr_column_text = f"{prefix} - {attr}" if prefix else attr
-            attr_name = Base.sanitize_attr_name(attr)
-            attr_value = getattr(self, attr_name)
-            attr_value = to_string(attr_value)
-
-            table.add_row(attr_column_text, attr_value)
-
+    def to_table(self, attributes: list[str] = None, nested: bool = False, **kwargs) -> clu.ObjectTable:
+        table = clu.ObjectTable.create_nested(self.title) if nested else clu.ObjectTable.create(self.title)
+        table.add_attributes(self,
+                             attributes or self.default_table_attributes)
         return table
 
-    @staticmethod
-    def sanitize_attr_name(attr_name: str) -> str:
-        return attr_name.lower().replace(" ", "_")
+    def print_table(self, attributes: list[str] = None, **kwargs):
+        self.to_table(attributes=attributes, **kwargs).print()
 
-    @staticmethod
-    def print_table(title: str, attributes: list[str], values: list, stderr=False):
-        console = rich.console.Console(stderr=stderr)
-        table = rich.table.Table(*attributes, title=title)
+    def dump(self, format: clu.OutputFormat) -> str:
+        return clu.dump(self.asdict(), format)
 
-        for v in values:
-            row = []
-            for attr in attributes:
-                attr = Base.sanitize_attr_name(attr)
-                row.append(getattr(v, f"{attr}_str", None))
-            table.add_row(*row)
-        console.print(table)
+    def write(self, format: clu.OutputFormat, path: pathlib.Path) -> pathlib.Path:
+        return clu.write(self.asdict(), format, path / self.filestem)
+
+    def stream(self, format: clu.OutputFormat, stream: typing.IO = sys.stdout):
+        clu.stream(self.asdict(), format, stream=stream)
+
+    @property
+    def filestem(self) -> str:
+        return f'{self.__class__.__name__}-{self.iid}'
+
+    @property
+    @abc.abstractmethod
+    def title(self) -> str:
+        ''' Human-readable title of this object '''
+
+    @property
+    @abc.abstractmethod
+    def default_table_attributes(self) -> list[str]:
+        ''' Default attributes to list when an object is printed using a Table '''

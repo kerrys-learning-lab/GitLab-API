@@ -1,18 +1,22 @@
+import command_line_utilities as clu
 import datetime
+import enum
 import logging
 import typing
 
 import gitlab
+import gitlab.exceptions
 
 from .base import *
 from .client import *
 from .exceptions import *
-from .group import *
 from .issue import *
 from .merge_request import *
 from .pipeline import *
 from .user import *
-from .utils import *
+
+if typing.TYPE_CHECKING:
+    from .group import Group
 
 LOGGER = logging.getLogger("gitlab-api")
 
@@ -24,17 +28,29 @@ class Project(Base):
         "ID",
         "Path",
         "Name",
-        "Visibility",
     ]
 
-    @staticmethod
-    def create(name: str, namespace: str, visibility: str, description: str = None) -> "Project":
-        group = Group.get(namespace)
+    DEFAULT_TABLE_ATTRIBUTES = [
+        'ID',
+        'Path',
+        'Name',
+    ]
 
+    class Visibility(str, enum.Enum):
+        PRIVATE = "private"
+        INTERNAL = "internal"
+        PUBLIC = "public"
+
+    @staticmethod
+    def create(name: str,
+               group: 'Group',
+               visibility: 'Project.Visibility' = None,
+               description: str = None) -> "Project":
+        visibility = visibility or Project.Visibility.INTERNAL
         payload = {
             "name": name,
             "namespace_id": group.id,
-            "visibility": visibility,
+            "visibility": visibility.value,
         }
         if description:
             payload["description"] = description
@@ -44,14 +60,16 @@ class Project(Base):
         return Project.get(project.id)
 
     @staticmethod
-    def search(**kwargs) -> typing.Generator[ProgressUpdate["Project"], None, None]:
-        search_results = Client.connection.projects.list(get_all=True, **kwargs)
+    def search(**kwargs) -> typing.Generator[clu.ProgressUpdate["Project"], None, None]:
+        if 'per_page' not in kwargs:
+            kwargs['get_all'] = True
+        search_results = Client.connection.projects.list(**kwargs)
 
         LOGGER.debug(f"Found {len(search_results)} projects. Fetching...")
         for i, project_gl_data in enumerate(search_results, 1):
             try:
                 project = Project.get(project_gl_data.id)
-                yield ProgressUpdate(project, i, len(search_results))
+                yield clu.ProgressUpdate(project, i, len(search_results))
             except InvalidGitlabProjectError:
                 pass
 
@@ -71,13 +89,14 @@ class Project(Base):
 
             return project
         except gitlab.exceptions.GitlabGetError as ex:
-            raise ProjectNotFoundError(str(ex))
+            raise ProjectNotFoundError(f'Project {project_id_or_path} not found ({ex})')
 
     def __init__(self, gl_data):
         super().__init__(gl_data)
         self.issues: dict[int, Issue] = {}
         self.mrs: dict[int, MergeRequest] = {}
         self.pipelines: dict[int, Pipeline] = {}
+        self.jobs: dict[int, Job] = {}
         self._created_at = None
         self._updated_at = None
         self._last_activity_at = None
@@ -88,7 +107,8 @@ class Project(Base):
 
     @property
     def iid(self) -> int:
-        return self.gl_data.iid
+        # Projects don't have an IID, so we'll just make it a synonym for ID
+        return self.gl_data.id
 
     @property
     def name(self) -> str:
@@ -104,6 +124,10 @@ class Project(Base):
         return self.gl_data.path_with_namespace.replace("/", "--")
 
     @property
+    def filestem(self) -> str:
+        return f"Project-{self.safe_path}"
+
+    @property
     def slug(self) -> str:
         return self.gl_data.path
 
@@ -114,6 +138,15 @@ class Project(Base):
     @property
     def tags(self) -> list[str]:
         return self.gl_data.tag_list
+
+    @property
+    def parent(self) -> 'Group':
+        from .group import Group
+        return Group.get(self.gl_data.namespace.full_path) if self.gl_data.namespace else None
+
+    @property
+    def url(self) -> str:
+        return self.gl_data.web_url
 
     @property
     def visibility(self) -> str:
@@ -151,6 +184,14 @@ class Project(Base):
     def archived(self) -> bool:
         return self.gl_data.archived
 
+    @property
+    def title(self):
+        return self.name
+
+    @property
+    def default_table_attributes(self):
+        return Project.DEFAULT_TABLE_ATTRIBUTES
+
     def create_issue(
         self, title: str, description: str = None, assignee: User = None, labels: list[str] = None
     ) -> Issue:
@@ -167,7 +208,7 @@ class Project(Base):
         self.issues[issue.iid] = issue
 
         LOGGER.info(f"Created issue #{issue.iid}: {issue.title}")
-        LOGGER.info(f"URL: {issue.web_url}")
+        LOGGER.info(f"URL: {issue.url}")
 
         return issue
 
@@ -224,24 +265,38 @@ class Project(Base):
         except gitlab.exceptions.GitlabGetError as ex:
             raise MergeRequestNotFoundError(str(ex))
 
-    def search_issues(self, **filter) -> typing.Generator[ProgressUpdate[Issue], None, None]:
+    def get_job(self, iid) -> Job:
+        try:
+            job = self.jobs.get(iid)
+            if not job:
+                gl_job = self.gl_data.jobs.get(iid)
+                job = Job(gl_job, self)
+                self.jobs[iid] = job
+            return job
+        except gitlab.exceptions.GitlabGetError as ex:
+            raise JobNotFoundError(str(ex))
+
+    def search_issues(self, **filter) -> typing.Generator[clu.ProgressUpdate[Issue], None, None]:
         search_results = self.gl_data.issues.list(**filter)
         for i, issue_gl_data in enumerate(search_results, 1):
             issue = self.get_issue(issue_gl_data.iid)
-            yield ProgressUpdate(issue, i, len(search_results))
+            yield clu.ProgressUpdate(issue, i, len(search_results))
 
-    def search_pipelines(self, **filter) -> typing.Generator[ProgressUpdate[Pipeline], None, None]:
-        filter = Pipeline.create_search_filter(**filter)
-        search_results = self.gl_data.pipelines.list(**filter)
-        for i, pipeline_gl_data in enumerate(search_results, 1):
-            pipeline = self._retrieve_pipeline_by_id(pipeline_gl_data.id)
-            yield ProgressUpdate(pipeline, i, len(search_results))
+    def search_pipelines(self, **filter) -> typing.Generator[clu.ProgressUpdate[Pipeline], None, None]:
+        try:
+            filter = Pipeline.create_search_filter(**filter)
+            search_results = self.gl_data.pipelines.list(**filter)
+            for i, pipeline_gl_data in enumerate(search_results, 1):
+                pipeline = self._retrieve_pipeline_by_id(pipeline_gl_data.id)
+                yield clu.ProgressUpdate(pipeline, i, len(search_results))
+        except gitlab.exceptions.GitlabError as ex:
+            LOGGER.warning(f'Unable to search Pipelines for project {self.name} ({ex})')
 
-    def search_merge_requests(self, **filter) -> typing.Generator[ProgressUpdate[MergeRequest], None, None]:
+    def search_merge_requests(self, **filter) -> typing.Generator[clu.ProgressUpdate[MergeRequest], None, None]:
         search_results = self.gl_data.mergerequests.list(**filter)
         for i, mr_gl_data in enumerate(search_results, 1):
             mr = self.get_mr(mr_gl_data.iid)
-            yield ProgressUpdate(mr, i, len(search_results))
+            yield clu.ProgressUpdate(mr, i, len(search_results))
 
     def get_pipeline(self, iid: int) -> Pipeline:
         """Returns the Pipeline identified by the given IID, retrieving it
@@ -253,23 +308,19 @@ class Project(Base):
         # NOTE: The `gitlab` library does not provide a way to retrieve a
         #       Pipeline by IID.  Therefore, we use the search mechanism.
         # NOTE: The `search_pipelines` call also caches any returned Pipelines
-        search_results = self.search_pipelines(iid=iid)
+        search_results: typing.Generator[clu.ProgressUpdate[Pipeline], None, None] = self.search_pipelines(iid=iid)
         for p in search_results:
-            if p.iid == iid:
-                return p
+            if p.value.iid == iid:
+                return p.value
 
         raise PipelineNotFoundError(f"Pipeline '{iid}' not found in Project '{self.name}'")
-
-    def write(self, root: pathlib.Path, format: OutputFormat) -> pathlib.Path:
-        output_path = root / f"{self.safe_path}.{format.value}"
-        return self._write(output_path, format)
 
     def __str__(self) -> str:
         return self.path
 
     def _retrieve_pipeline_by_id(self, id) -> Pipeline:
         try:
-            cached_pipeline = first_match(self.pipelines.values(), lambda x: x.id == id)
+            cached_pipeline = clu.first_match(self.pipelines.values(), lambda x: x.id == id)
             if cached_pipeline:
                 LOGGER.debug(f"Cache hit for Pipeline {cached_pipeline.iid} ({id})")
                 return cached_pipeline

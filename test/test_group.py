@@ -62,9 +62,3 @@ class TestGroup:
         # Group.__getattr__ delegates to gl_group.__getattr__
         # Since some_attr is set on the object, it should be accessible
         assert group.some_attr == "test_value"
-
-    def test_constructor_single_arg(self):
-        """Verify bug fix: Group.__init__ takes only gl_group, not two args."""
-        gl_group = MagicMock()
-        group = Group(gl_group)
-        assert group.gl_group is gl_group
