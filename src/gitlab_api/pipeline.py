@@ -177,6 +177,10 @@ class Pipeline(Base):
         return self._jobs
 
     @property
+    def filestem(self) -> str:
+        return f"Pipeline-{self.iid}"
+
+    @property
     def default_table_attributes(self):
         return Pipeline.DEFAULT_TABLE_ATTRIBUTES
 

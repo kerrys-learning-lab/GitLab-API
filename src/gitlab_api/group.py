@@ -93,11 +93,6 @@ class Group(Base):
         return self.gl_data.id
 
     @property
-    def iid(self) -> int:
-        # Groups don't have an IID, so we'll just make it a synonym for ID
-        return self.id
-
-    @property
     def name(self) -> str:
         return self.gl_data.name
 
@@ -111,7 +106,7 @@ class Group(Base):
 
     @property
     def filestem(self) -> str:
-        return f"Project-{self.safe_path}"
+        return f"Group-{self.safe_path}"
 
     @property
     def default_table_attributes(self):

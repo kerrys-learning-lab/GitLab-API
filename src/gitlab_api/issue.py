@@ -143,7 +143,7 @@ class Issue(Base):
 
     @property
     def filestem(self) -> str:
-        return f"{self.project.safe_path}/{super().filestem}"
+        return f"{self.project.safe_path}/Issue-{self.iid}"
 
     @property
     def default_table_attributes(self):
