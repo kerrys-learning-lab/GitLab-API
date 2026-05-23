@@ -1,7 +1,5 @@
 import datetime
 
-import rich.table
-
 from .base import *
 from .user import *
 

@@ -11,8 +11,6 @@ from .exceptions import *
 if typing.TYPE_CHECKING:
     from .project import Project
 
-LOGGER = logging.getLogger("gitlab-api")
-
 
 class Group(Base):
     _CACHE: dict[int, "Group"] = {}
@@ -61,7 +59,6 @@ class Group(Base):
     def search(**kwargs) -> typing.Generator[clu.ProgressUpdate["Group"], None, None]:
         search_results = Client.connection.groups.list(**kwargs)
 
-        LOGGER.debug(f"Found {len(search_results)} groups. Fetching...")
         for i, group_gl_data in enumerate(search_results, 1):
             group = Group.get(group_gl_data.id)
             yield clu.ProgressUpdate(group, i, len(search_results))
@@ -177,3 +174,5 @@ class Group(Base):
         for g in Group._CACHE.values():
             if g.id == group_id_or_path:
                 return g
+
+Client.register(lambda: Group._CACHE.clear())

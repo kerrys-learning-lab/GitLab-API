@@ -9,7 +9,6 @@ from .job import *
 from .user import *
 import command_line_utilities as clu
 
-LOGGER = logging.getLogger("gitlab-api")
 
 
 class Pipeline(Base):
@@ -55,6 +54,26 @@ class Pipeline(Base):
         def __str__(self) -> str:
             return self.value
 
+    class Source(str, enum.Enum):
+        API = "api"
+        CHAT = "chat"
+        EXTERNAL = "external"
+        EXTERNAL_PULL_REQUEST_EVENT = "external_pull_request_event"
+        MERGE_REQUEST_EVENT = "merge_request_event"
+        ONDEMAND_DAST_SCAN = "ondemand_dast_scan"
+        ONDEMAND_DAST_VALIDATION = "ondemand_dast_validation"
+        PARENT_PIPELINE = "parent_pipeline"
+        PIPELINE = "pipeline"
+        PUSH = "push"
+        SCHEDULE = "schedule"
+        SECURITY_ORCHESTRATION_POLICY = "security_orchestraation_policy"
+        TRIGGER = "trigger"
+        WEB = "web"
+        WEBIDE = "webide"
+
+        def __str__(self) -> str:
+            return self.value
+
     @staticmethod
     def search(**filter) -> typing.Generator[clu.ProgressUpdate["Pipeline"], None, None]:
         """Search pipelines across all accessible projects."""
@@ -71,11 +90,12 @@ class Pipeline(Base):
         super().__init__(gl_data)
         self.project: "glapi.Project" = project
         self._jobs: list[Job] = []
-        self._created_at: datetime.datetime = None
-        self._duration: datetime.timedelta = None
-        self._latest: bool = None
-        self._is_superseded: bool = None
-        self._user: User = None
+        self._created_at: datetime.datetime|None = None
+        self._duration: datetime.timedelta|None = None
+        self._latest: Pipeline|None = None
+        self._is_superseded: bool|None = None
+        self._open_mrs: list[glapi.MergeRequest]|None = None
+        self._user: User|None = None
 
     @property
     def id(self) -> int:
@@ -92,12 +112,12 @@ class Pipeline(Base):
         return self._user
 
     @property
-    def source(self) -> str:
-        return getattr(self.gl_data, "source", None)
+    def source(self) -> "Pipeline.Source":
+        return Pipeline.Source(self.gl_data.source)
 
     @property
     def ref(self) -> str:
-        return getattr(self.gl_data, "ref", None)
+        return self.gl_data.ref
 
     @property
     def status(self) -> "Pipeline.Status":
@@ -110,10 +130,10 @@ class Pipeline(Base):
         return self._created_at
 
     @property
-    def duration(self) -> datetime.timedelta:
+    def duration(self) -> datetime.timedelta|None:
         if not self._duration:
-            seconds = getattr(self.gl_data, "duration", None)
-            self._duration = datetime.timedelta(seconds=seconds) if seconds is not None else seconds
+            seconds = getattr(self.gl_data, 'duration', None)
+            self._duration = datetime.timedelta(seconds=seconds) if seconds is not None else None
         return self._duration
 
     @property
@@ -149,9 +169,29 @@ class Pipeline(Base):
                 "get_all": False,
             }
 
-            self._latest = self.project.search_pipelines(**filter)
-            self._latest = self._latest[0] if len(self._latest) > 0 else False
+            for update in self.project.search_pipelines(**filter):
+                self._latest = update.value
+                break
+
+            self._latest = self._latest if self._latest is not None else self
         return self._latest
+
+    @property
+    def open_mrs(self):
+        """Check if an open MR exists for the given ref (source branch). """
+        if self._open_mrs is None:
+            import gitlab_api
+
+            try:
+                mrs = self.project.mergerequests.list(state="opened",
+                                                      source_branch=self.ref,
+                                                      per_page=1,
+                                                      get_all=False)
+                self._open_mrs = [gitlab_api.MergeRequest(m, self.project) for m in mrs]
+            except Exception:
+                self._open_mrs = []
+
+        return self.open_mrs
 
     @property
     def is_superseded(self) -> bool:
@@ -187,8 +227,12 @@ class Pipeline(Base):
     def __str__(self) -> str:
         return self.title
 
-    def to_table(self, attributes: list[str] = None, show_jobs=False, ) -> clu.ObjectTable:
-        table = super().to_table(attributes=attributes)
+    def to_table(self,
+                 attributes: list[str]|None = None,
+                 nested: bool=False,
+                 show_jobs=False,
+                 **kwargs) -> clu.ObjectTable:
+        table = super().to_table(attributes=attributes, nested=nested)
 
         if show_jobs:
             for j in self.jobs:
@@ -196,7 +240,7 @@ class Pipeline(Base):
 
         return table
 
-    def print_table(self, attributes: list[str] = None, show_jobs=False, **kwargs):
+    def print_table(self, attributes: list[str]|None = None, show_jobs=False, **kwargs):
         self.to_table(attributes=attributes, show_jobs=show_jobs, **kwargs).print()
 
     @staticmethod

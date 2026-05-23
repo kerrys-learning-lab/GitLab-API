@@ -3,7 +3,8 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
-from gitlab_api.merge_request import MR, MergeRequest
+from gitlab_api.merge_request import MR, MergeRequest, Pipeline
+from gitlab_api.enums import *
 from test.conftest import make_gl_mr, make_gl_note, make_gl_project, make_gl_user
 
 
@@ -31,6 +32,11 @@ def project(mock_client):
 
 
 class TestMergeRequest:
+    def test_type(self, project):
+        gl_mr = make_gl_mr(iid=10)
+        mr = MergeRequest(gl_mr, project)
+        assert mr.entity_type == EntityType.MergeRequest
+
     def test_iid(self, project):
         gl_mr = make_gl_mr(iid=10)
         mr = MergeRequest(gl_mr, project)
@@ -119,12 +125,12 @@ class TestMergeRequest:
     def test_pipeline_status_present(self, project):
         gl_mr = make_gl_mr(head_pipeline={"status": "success"})
         mr = MergeRequest(gl_mr, project)
-        assert mr.pipeline_status == "success"
+        assert mr.pipeline_status == Pipeline.Status.SUCCESS
 
     def test_pipeline_status_none(self, project):
         gl_mr = make_gl_mr(head_pipeline=None)
         mr = MergeRequest(gl_mr, project)
-        assert mr.pipeline_status is False
+        assert mr.pipeline_status is None
 
     def test_is_approved_true(self, project):
         gl_mr = make_gl_mr()
@@ -148,7 +154,7 @@ class TestMergeRequest:
         # The MR code accesses d.individual_note (not d.is_individual_note),
         # so we need to create a proper Discussion mock with that attribute.
         disc = MagicMock()
-        disc.individual_note = False
+        disc.is_individual_note = False
         note_mock = MagicMock()
         note_mock.resolvable = True
         note_mock.resolved = False

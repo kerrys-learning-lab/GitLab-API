@@ -1,8 +1,8 @@
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
-
 from gitlab_api.issue import Issue
+from gitlab_api.enums import *
 from test.conftest import make_gl_issue, make_gl_note, make_gl_project, make_gl_user
 
 
@@ -27,6 +27,11 @@ def project(mock_client):
 
 
 class TestIssue:
+    def test_type(self, project):
+        gl_issue = make_gl_issue(iid=42)
+        issue = Issue(gl_issue, project)
+        assert issue.entity_type == EntityType.Issue
+
     def test_iid(self, project):
         gl_issue = make_gl_issue(iid=42)
         issue = Issue(gl_issue, project)

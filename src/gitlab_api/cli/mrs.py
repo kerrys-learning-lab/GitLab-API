@@ -8,9 +8,6 @@ import click
 
 import gitlab_api as glapi
 
-LOGGER = logging.getLogger("gitlab-api.cli")
-
-
 
 @click.group()
 def mrs():
@@ -75,6 +72,7 @@ def mrs_ls(project: glapi.Project,
 
 @mrs.command("get")
 @click.option("--show-notes", is_flag=True, help="Show Merge Request notes")
+@click.option("--show-pipelines", is_flag=True, help="Show Merge Request pipelines")
 @clu.click.output_format_option
 @clu.click.output_dir_option
 @glapi.click.project_argument
@@ -83,11 +81,12 @@ def mrs_get(project: glapi.Project,
             mr: glapi.MergeRequest,
             output_format: clu.OutputFormat,
             output_dir: pathlib.Path,
-            show_notes: bool):
+            show_notes: bool,
+            show_pipelines: bool):
     """Show full detail for a single merge request."""
 
     if output_format == clu.OutputFormat.TABLE:
-        mr.print_table(show_notes=show_notes)
+        mr.print_table(show_notes=show_notes, show_pipelines=show_pipelines)
     elif output_dir:
         result = mr.write(output_format, output_dir / project.safe_path)
         click.echo(f'Wrote MR {mr.iid} to {result}')

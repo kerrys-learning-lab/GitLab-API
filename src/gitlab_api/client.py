@@ -1,11 +1,23 @@
+import collections.abc
 import os
-
 import gitlab
-import gitlab.exceptions
 
 
 class _Client:
-    _GL: gitlab.Gitlab = None
+    _GL: gitlab.Gitlab|None = None
+
+    def __init__(self, token: str|None = None) -> None:
+        self.token = token
+        self.callbacks: list[collections.abc.Callable[[], None]] = []
+
+
+    def reset(self, token: str|None = None):
+        Client._GL = None
+        self.token = token
+        [c() for c in self.callbacks]
+
+    def register(self, callback: collections.abc.Callable[[], None]):
+        self.callbacks.append(callback)
 
     @property
     def connection(self) -> gitlab.Gitlab:
@@ -17,8 +29,8 @@ class _Client:
         """
         if not Client._GL:
             url = os.environ["GITLAB_URL"]
-            token = os.environ["GITLAB_TOKEN"]
-            Client._GL = gitlab.Gitlab(url, private_token=token)
+            Client._GL = gitlab.Gitlab(url,
+                                       private_token=self.token or os.environ["GITLAB_TOKEN"])
             Client._GL.auth()
         return Client._GL
 

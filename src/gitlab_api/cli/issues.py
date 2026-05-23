@@ -1,17 +1,12 @@
 import click
 import command_line_utilities as clu
 import copy
-import logging
 import pathlib
-import sys
 import gitlab_api as glapi
-
-LOGGER = logging.getLogger("gitlab-api.cli")
 
 @click.group()
 def issues():
     """Manage GitLab issues."""
-    pass
 
 
 @issues.command("ls")
@@ -79,17 +74,19 @@ def issues_ls(project: glapi.Project,
 @clu.click.output_format_option
 @clu.click.output_dir_option
 @click.option("--show-notes", is_flag=True, help="Show Issue notes")
+@click.option("--show-reactions", is_flag=True, help="Show Issue reactions")
 @glapi.click.project_argument
 @glapi.click.issue_argument
 def issues_get(project: glapi.Project,
                issue: glapi.Issue,
                output_format: clu.OutputFormat,
                output_dir: pathlib.Path,
-               show_notes: bool):
+               show_notes: bool,
+               show_reactions: bool):
     """Show full detail for a single issue."""
 
     if output_format == clu.OutputFormat.TABLE:
-        issue.print_table(show_notes=show_notes)
+        issue.print_table(show_notes=show_notes, show_reactions=show_reactions)
     elif output_dir:
         result = issue.write(output_format, output_dir / project.safe_path)
         click.echo(f'Wrote Issue {issue.iid} to {result}')
@@ -126,7 +123,7 @@ def issues_edit(project: glapi.Project,
                 issue: glapi.Issue,
                 title: str,
                 description: str,
-                state: glapi.Issue.State,
+                state: glapi.Issue.StateEvent,
                 assignee: glapi.User,
                 labels: list[str]):
     """Edit an existing issue. Only provided fields are updated."""
@@ -144,7 +141,7 @@ def issues_edit(project: glapi.Project,
             try:
                 action_func(lbl)
             except KeyError:
-                LOGGER.warning(f"Cannot remove label '{lbl}' from Issue #{issue.iid} (not found)")
+                click.echo(f"Cannot remove label '{lbl}' from Issue #{issue.iid} (not found)")
 
 
 @issues.command("comment")
@@ -159,3 +156,16 @@ def issues_comment(project: glapi.Project,
     message = clu.click.read_stdin(message, "Provide a message")
     note = issue.create_comment(message)
     click.echo(f"Posted comment #{note.id} on issue #{issue.iid}.")
+
+
+@issues.command("react")
+@glapi.click.project_argument
+@glapi.click.issue_argument
+@click.argument("name", required=True)
+def issues_react(project: glapi.Project,
+                 issue: glapi.Issue,
+                 name: str):
+    """Post a reaction on an issue. """
+
+    reaction = issue.create_reaction(name)
+    click.echo(f"Posted Reaction #{reaction.id} on issue #{issue.iid}.")

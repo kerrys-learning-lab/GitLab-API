@@ -81,7 +81,7 @@ class TestReadStdin:
     def test_stdin_read(self):
         with patch("sys.stdin") as mock_stdin:
             mock_stdin.read.return_value = "from stdin"
-            result = clu.click.read_stdin("stdin", "Enter text")
+            result = clu.click.read_stdin("-", "Enter text")
             assert result == "from stdin"
 
 
