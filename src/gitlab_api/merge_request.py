@@ -8,9 +8,8 @@ from .base import *
 from .client import *
 from .discussion import *
 from .exceptions import *
+from .pipeline import *
 from .user import *
-
-LOGGER = logging.getLogger("gitlab-api")
 
 
 class MergeRequest(Base):
@@ -55,7 +54,6 @@ class MergeRequest(Base):
         import gitlab_api.project
 
         search_results = Client.connection.mergerequests.list(**filter)
-        LOGGER.debug(f"Found {len(search_results)} requests. Fetcing...")
 
         for i, mr_gl_data in enumerate(search_results, 1):
             try:
@@ -70,13 +68,14 @@ class MergeRequest(Base):
 
         super().__init__(gl_data)
         self.project: gitlab_api.Project = project
-        self._labels: list[str] = None
-        self._discussions = None
-        self._notes = None
-        self._updated_at: datetime.datetime = None
-        self._created_at: datetime.datetime = None
-        self._merged_at: datetime.datetime = None
-        self._closed_at: datetime.datetime = None
+        self._labels: list[str]|None = None
+        self._discussions: list[Discussion]|None = None
+        self._notes: list[Note]|None = None
+        self._pipelines: list[Pipeline]|None = None
+        self._updated_at: datetime.datetime|None = None
+        self._created_at: datetime.datetime|None = None
+        self._merged_at: datetime.datetime|None = None
+        self._closed_at: datetime.datetime|None = None
 
     @property
     def iid(self) -> int:
@@ -107,7 +106,7 @@ class MergeRequest(Base):
         return User.get(self.gl_data.author["username"])
 
     @property
-    def assignee(self) -> User:
+    def assignee(self) -> User|None:
         if self.gl_data.assignee:
             return User.get(self.gl_data.assignee["username"])
 
@@ -116,12 +115,12 @@ class MergeRequest(Base):
         return self.gl_data.web_url
 
     @property
-    def merged_by(self) -> User:
+    def merged_by(self) -> User|None:
         if self.gl_data.merge_user:
             return User.get(self.gl_data.merge_user["username"])
 
     @property
-    def closed_by(self) -> User:
+    def closed_by(self) -> User|None:
         if self.gl_data.closed_by:
             return User.get(self.gl_data.closed_by["username"])
 
@@ -145,13 +144,13 @@ class MergeRequest(Base):
         return self._updated_at
 
     @property
-    def merged_at(self) -> datetime.datetime:
+    def merged_at(self) -> datetime.datetime|None:
         if not self._merged_at and self.gl_data.merged_at:
             self._merged_at = self._extract_date(self.gl_data.merged_at)
         return self._merged_at
 
     @property
-    def closed_at(self) -> datetime.datetime:
+    def closed_at(self) -> datetime.datetime|None:
         if not self._closed_at and self.gl_data.closed_at:
             self._closed_at = self._extract_date(self.gl_data.closed_at)
         return self._closed_at
@@ -161,15 +160,27 @@ class MergeRequest(Base):
         return datetime.datetime.now(datetime.timezone.utc) - self.updated_at
 
     @property
-    def pipeline_status(self) -> str:
-        """Check if the head pipeline is passing (status == 'success')."""
+    def pipelines(self) -> list[Pipeline]:
+        if self._pipelines is None:
+            pipeline_data = self.gl_data.pipelines.list(order_by="created_at",
+                                                        sort="asc",
+                                                        get_all=True)
+            self._pipelines = []
+            for p in pipeline_data:
+                p = Pipeline(p ,self.project)
+                self._pipelines.append(p)
+
+        return self._pipelines
+
+    @property
+    def pipeline_status(self) -> Pipeline.Status|None:
+        """ Return the most recent (head) pipeline status."""
         try:
             pipeline = self.gl_data.attributes.get("head_pipeline")
             if pipeline:
-                return pipeline.get("status")
-            return False
-        except Exception:
-            return False
+                return Pipeline.Status(pipeline.get('status'))
+        except Exception as ex:
+            self.logger.warning(f'Unable to retrieve Pipeline status for MR {self.project}!{self.iid}')
 
     @property
     def discussions(self) -> list[Discussion]:
@@ -188,7 +199,7 @@ class MergeRequest(Base):
             self._labels = sorted(getattr(self.gl_data, "labels", []))
         return self._labels
 
-    def scoped_label(self, scope: str) -> str:
+    def scoped_label(self, scope: str) -> str|None:
         scope = f"{scope}::"
         for label in self.gl_data.labels:
             if label.startswith(scope):
@@ -199,7 +210,7 @@ class MergeRequest(Base):
         """Check if the MR has unresolved resolvable discussions."""
         try:
             for d in self.discussions:
-                if not d.individual_note:
+                if not d.is_individual_note:
                     for note in d.notes:
                         if note.resolvable and not note.resolved:
                             return True
@@ -229,7 +240,7 @@ class MergeRequest(Base):
         return self._notes
 
     @property
-    def last_note(self) -> Note:
+    def last_note(self) -> Note|None:
         if len(self.notes) > 0:
             return self.notes[-1]
 
@@ -248,14 +259,23 @@ class MergeRequest(Base):
 
     def create_comment(self, comment: str):
         gl_note = self.gl_data.notes.create({"body": comment})
-        LOGGER.info(f"Posted comment on {self}[{gl_note.id}]")
+        self.logger.info(f"Posted comment on {self}[{gl_note.id}]")
         return Note(gl_note, self)
 
     def __str__(self) -> str:
         return f"{self.project.path}!{self.iid}"
 
-    def to_table(self, attributes: list[str] = None, show_notes=False) -> clu.ObjectTable:
-        table = super().to_table(attributes=attributes)
+    def to_table(self,
+                 attributes: list[str]|None = None,
+                 nested: bool = False,
+                 show_notes=False,
+                 show_pipelines=False,
+                 **kwargs) -> clu.ObjectTable:
+        table = super().to_table(attributes=attributes, nested=nested)
+
+        if show_pipelines:
+            for p in self.pipelines:
+                table.add_row(p.title, clu.to_string(p.status))
 
         if show_notes:
             for n in self.notes:

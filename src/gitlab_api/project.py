@@ -1,11 +1,10 @@
 import command_line_utilities as clu
 import datetime
 import enum
-import logging
-import typing
-
 import gitlab
 import gitlab.exceptions
+import logging
+import typing
 
 from .base import *
 from .client import *
@@ -18,7 +17,6 @@ from .user import *
 if typing.TYPE_CHECKING:
     from .group import Group
 
-LOGGER = logging.getLogger("gitlab-api")
 
 
 class Project(Base):
@@ -44,8 +42,8 @@ class Project(Base):
     @staticmethod
     def create(name: str,
                group: 'Group',
-               visibility: 'Project.Visibility' = None,
-               description: str = None) -> "Project":
+               visibility: 'Project.Visibility|None' = None,
+               description: str|None = None) -> "Project":
         visibility = visibility or Project.Visibility.INTERNAL
         payload = {
             "name": name,
@@ -65,7 +63,6 @@ class Project(Base):
             kwargs['get_all'] = True
         search_results = Client.connection.projects.list(**kwargs)
 
-        LOGGER.debug(f"Found {len(search_results)} projects. Fetching...")
         for i, project_gl_data in enumerate(search_results, 1):
             try:
                 project = Project.get(project_gl_data.id)
@@ -85,7 +82,6 @@ class Project(Base):
                 project = Project(gl_data)
 
                 Project._CACHE[project.path] = project
-                LOGGER.debug(f"Retrieved project: {project.path} [{project.id}]")
 
             return project
         except gitlab.exceptions.GitlabGetError as ex:
@@ -135,7 +131,7 @@ class Project(Base):
         return self.gl_data.tag_list
 
     @property
-    def parent(self) -> 'Group':
+    def parent(self) -> 'Group|None':
         from .group import Group
         return Group.get(self.gl_data.namespace.full_path) if self.gl_data.namespace else None
 
@@ -187,10 +183,12 @@ class Project(Base):
     def default_table_attributes(self):
         return Project.DEFAULT_TABLE_ATTRIBUTES
 
-    def create_issue(
-        self, title: str, description: str = None, assignee: User = None, labels: list[str] = None
-    ) -> Issue:
-        payload = {"title": title}
+    def create_issue(self,
+                     title: str,
+                     description: str|None = None,
+                     assignee: User|None = None,
+                     labels: list[str]|None = None) -> Issue:
+        payload: dict[str, typing.Any] = {"title": title}
         if description:
             payload["description"] = description
         if assignee:
@@ -202,21 +200,19 @@ class Project(Base):
         issue = Issue(gl_issue, self)
         self.issues[issue.iid] = issue
 
-        LOGGER.info(f"Created issue #{issue.iid}: {issue.title}")
-        LOGGER.info(f"URL: {issue.url}")
+        self.logger.info(f"Created issue #{issue.iid}: {issue.title}")
+        self.logger.info(f"URL: {issue.url}")
 
         return issue
 
-    def create_merge_request(
-        self,
-        title: str,
-        source_branch: str,
-        target_branch: str,
-        description: str = None,
-        assignee: User = None,
-        labels: list[str] = None,
-    ) -> Issue:
-        payload = {
+    def create_merge_request(self,
+                             title: str,
+                             source_branch: str,
+                             target_branch: str,
+                             description: str|None = None,
+                             assignee: User|None = None,
+                             labels: list[str]|None = None) -> MergeRequest:
+        payload: dict[str, typing.Any] = {
             "title": title,
             "source_branch": source_branch,
             "target_branch": target_branch,
@@ -233,8 +229,8 @@ class Project(Base):
         mr = MergeRequest(gl_mr, self)
         self.mrs[mr.iid] = mr
 
-        LOGGER.info(f"Created Merge Request !{mr.iid}: {mr.title}")
-        LOGGER.info(f"URL: {mr.url}")
+        self.logger.info(f"Created Merge Request !{mr.iid}: {mr.title}")
+        self.logger.info(f"URL: {mr.url}")
 
         return mr
 
@@ -285,7 +281,7 @@ class Project(Base):
                 pipeline = self._retrieve_pipeline_by_id(pipeline_gl_data.id)
                 yield clu.ProgressUpdate(pipeline, i, len(search_results))
         except gitlab.exceptions.GitlabError as ex:
-            LOGGER.warning(f'Unable to search Pipelines for project {self.name} ({ex})')
+            self.logger.warning(f'Unable to search Pipelines for project {self.name} ({ex})')
 
     def search_merge_requests(self, **filter) -> typing.Generator[clu.ProgressUpdate[MergeRequest], None, None]:
         search_results = self.gl_data.mergerequests.list(**filter)
@@ -317,7 +313,7 @@ class Project(Base):
         try:
             cached_pipeline = clu.first_match(self.pipelines.values(), lambda x: x.id == id)
             if cached_pipeline:
-                LOGGER.debug(f"Cache hit for Pipeline {cached_pipeline.iid} ({id})")
+                self.logger.debug(f"Cache hit for Pipeline {cached_pipeline.iid} ({id})")
                 return cached_pipeline
 
             gl_pipeline = self.gl_data.pipelines.get(id)
@@ -328,10 +324,12 @@ class Project(Base):
             raise PipelineNotFoundError(f"Pipeline '{id}' not found in Project '{self.name}'")
 
     @staticmethod
-    def _get_cached_project(project_id_or_path: int | str) -> "Project":
+    def _get_cached_project(project_id_or_path: int | str) -> "Project|None":
         if isinstance(project_id_or_path, str):
             return Project._CACHE.get(project_id_or_path)
 
         for p in Project._CACHE.values():
             if p.id == project_id_or_path:
                 return p
+
+Client.register(lambda: Project._CACHE.clear())

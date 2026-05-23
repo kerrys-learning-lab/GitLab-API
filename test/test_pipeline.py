@@ -4,6 +4,7 @@ import gitlab.exceptions
 import pytest
 
 from gitlab_api.pipeline import Pipeline
+from gitlab_api.enums import *
 from test.conftest import make_gl_job, make_gl_pipeline, make_gl_project, make_gl_user
 import command_line_utilities as clu
 
@@ -27,6 +28,11 @@ def project(mock_client):
 
 
 class TestPipeline:
+    def test_type(self, project):
+        gl_p = make_gl_pipeline(id=100)
+        p = Pipeline(gl_p, project)
+        assert p.entity_type == EntityType.Pipeline
+
     def test_id(self, project):
         gl_p = make_gl_pipeline(id=100)
         p = Pipeline(gl_p, project)

@@ -68,10 +68,10 @@ def groups_get(group: glapi.Group, show_projects: bool):
 @glapi.click.name_argument
 @clu.click.stdin_argument('description')
 def groups_create(group: glapi.Group,
-                    name: str,
-                    visibility: glapi.Group.Visibility,
-                    description: str):
-    """Create a new group in a namespace (group).  Use literal 'stdin' to read description from stdin"""
+                  name: str,
+                  visibility: glapi.Group.Visibility,
+                  description: str):
+    """Create a new group in a namespace (group).  Use literal '--' to read description from stdin"""
     group = glapi.Group.create(name,
                                group,
                                visibility=visibility,

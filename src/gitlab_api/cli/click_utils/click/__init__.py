@@ -23,7 +23,8 @@ def _click_type_user(user_name: str):
 
 def _click_callback_issue(ctx: click.Context, param: click.Parameter, value: str) -> glapi.Issue:
     try:
-        return ctx.params['project'].get_issue(value)
+        if value:
+            return ctx.params['project'].get_issue(value)
     except glapi.IssueNotFoundError as ex:
         raise click.BadParameter(str(ex))
 
@@ -127,6 +128,14 @@ def issue_argument(decorated_function):
     )
     return decorate(decorated_function)
 
+def issue_option(decorated_function):
+    decorate = click.option(
+        '--issue',
+        default=None,
+        type=int,
+        callback=_click_callback_issue,
+    )
+    return decorate(decorated_function)
 
 def issue_state_filter(decorated_function):
     decorate = click.option(
